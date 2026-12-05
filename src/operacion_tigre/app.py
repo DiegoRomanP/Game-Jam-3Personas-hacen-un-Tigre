@@ -119,7 +119,7 @@ class OperacionTigreApp:
         self.paused = False
         self.audio.play("confirm")
         self.audio.play_bgm("campus")
-        self._show_toast("¡Misión iniciada! Sigue el rombo dorado al Patio Central (!).")
+        self._show_toast("¡Misión iniciada! Sigue el rombo dorado al Mural del Salón (!).")
 
     def _launch_act(self, act_index: int) -> None:
         self.active_act_index = act_index
@@ -153,7 +153,7 @@ class OperacionTigreApp:
             if idx == 0:
                 self._show_toast("¡TIGRE 1/3 LISTO! Ahora corre a la PC del Lab (UNIBOT) →")
             elif idx == 1:
-                self._show_toast("¡TIGRE 2/3 LISTO! Ve donde EL DELEGADO en la Puerta del Aula ↑")
+                self._show_toast("¡TIGRE 2/3 LISTO! Sube al Estrado donde EL DELEGADO ↑")
             elif idx == 2:
                 self._show_toast("¡TRES PERSONAS HACEN UN TIGRE! ¡EXAMEN CANCELADO!")
                 self._start_transition(TRANS_ANIME_FLASH, 0.70)

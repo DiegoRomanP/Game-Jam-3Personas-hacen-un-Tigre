@@ -74,7 +74,7 @@ class HudAndScreens:
             (
                 "1. RUMOR DE KEIKO",
                 "Batalla 2D estilo Pokémon GB",
-                "Difunde el feriado en el Patio Central y resiste sus contraataques.",
+                "Difunde el feriado en el Mural del Salón y resiste sus contraataques.",
                 (148, 200, 48),
             ),
             (

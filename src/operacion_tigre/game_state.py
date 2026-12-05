@@ -17,9 +17,9 @@ TIGER_LABELS: tuple[str, str, str] = (
     "Audio del Delegado",
 )
 OBJECTIVE_HINTS: tuple[str, str, str, str] = (
-    "1/3: Ve al Patio Central (!) y difunde el feriado",
-    "2/3: Ve a la PC del Lab (!) y abre UNIBOT",
-    "3/3: Habla con el Delegado (!) en la Puerta del Aula",
+    "1/3: Ve al Mural del Salón (!) y difunde el feriado",
+    "2/3: Ve a la PC del Salón (!) y abre UNIBOT",
+    "3/3: Sube al Estrado (!) y convence al Delegado",
     "¡TRES PERSONAS HACEN UN TIGRE! EXAMEN CANCELADO",
 )
 
