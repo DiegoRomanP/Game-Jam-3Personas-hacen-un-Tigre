@@ -19,21 +19,41 @@ def test_act1_keiko_battle_victory_and_cooldown():
     # Use heavy Domain move -> triggers cooldown
     res = battle.player_choose_move(2)
     assert res["damage_to_enemy"] > 0
+    assert res["damage_to_player"] > 0  # Keiko counterattacks!
     assert battle.domain_cooldown > 0
 
     # Trying Domain again while on cooldown is rejected without consuming turn
     blocked = battle.player_choose_move(2)
     assert blocked["blocked"] is True
 
-    # Finish Keiko using reliable moves
-    guard = 0
-    while not battle.finished and guard < 10:
-        battle.player_choose_move(0)
-        guard += 1
+    # Finish Keiko tactically using Sticker (weakens) + Inka Kola + Domain
+    battle.player_choose_move(1)  # weaken Keiko before super
+    battle.player_choose_move(3)  # heal Inka Kola
+    battle.player_choose_move(2)  # heavy Domain
+    battle.player_choose_move(0)  # finish
 
     assert battle.finished
     assert battle.won is True
     assert gs.chamuyo_hp > 0
+
+
+def test_act1_keiko_counterattack_can_defeat_reckless_player():
+    """Verifies real loss condition when player ignores Keiko's counterattacks."""
+    gs = GameState()
+    gs.start_game()
+    gs.apply_damage(45)  # start battle weakened
+    battle = PokemonBattleLogic(gs)
+
+    # Spam basic attacks without weakening or healing -> Keiko knocks HP to 0
+    for _ in range(5):
+        if battle.finished:
+            break
+        battle.player_choose_move(0)
+
+    assert battle.finished
+    assert battle.won is False
+    assert gs.chamuyo_hp == 0
+    assert gs.status == GameStatus.DEFEAT
 
 
 def test_act1_inka_kola_heals_player_and_respects_uses():
