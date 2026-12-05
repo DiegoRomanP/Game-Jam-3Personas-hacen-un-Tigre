@@ -1,0 +1,114 @@
+"""Unit tests for the pure state-machine logic of Acts 1, 2, and 3."""
+
+import pytest
+
+from operacion_tigre.game_state import GameState, GameStatus
+from operacion_tigre.scenes.act1_pokemon import PokemonBattleLogic
+from operacion_tigre.scenes.act2_unibot import UnibotLogic
+from operacion_tigre.scenes.act3_duel import DelegateDuelLogic
+
+
+def test_act1_keiko_battle_victory_and_cooldown():
+    gs = GameState()
+    gs.start_game()
+    battle = PokemonBattleLogic(gs)
+
+    assert not battle.finished
+    assert battle.enemy_hp == battle.enemy_max_hp
+
+    # Use heavy Domain move -> triggers cooldown
+    res = battle.player_choose_move(2)
+    assert res["damage_to_enemy"] > 0
+    assert battle.domain_cooldown > 0
+
+    # Trying Domain again while on cooldown is rejected without consuming turn
+    blocked = battle.player_choose_move(2)
+    assert blocked["blocked"] is True
+
+    # Finish Keiko using reliable moves
+    guard = 0
+    while not battle.finished and guard < 10:
+        battle.player_choose_move(0)
+        guard += 1
+
+    assert battle.finished
+    assert battle.won is True
+    assert gs.chamuyo_hp > 0
+
+
+def test_act1_inka_kola_heals_player_and_respects_uses():
+    gs = GameState()
+    gs.start_game()
+    gs.apply_damage(50)
+    battle = PokemonBattleLogic(gs)
+
+    before = gs.chamuyo_hp
+    battle.player_choose_move(3)  # Inka Kola (+25, then enemy attacks)
+    assert battle.heal_uses == 1
+    assert gs.chamuyo_hp >= before  # net positive or equal even after hit
+
+
+def test_act2_unibot_prompt_and_render_arcade_flow():
+    gs = GameState()
+    gs.start_game()
+    unibot = UnibotLogic(gs)
+
+    assert unibot.phase == "PROMPT"
+    # Wrong answer damages player HP and stays on same slot
+    hp_before = gs.chamuyo_hp
+    wrong = unibot.choose_prompt_option(1)
+    assert wrong["correct"] is False
+    assert gs.chamuyo_hp < hp_before
+    assert unibot.prompt_step == 0
+
+    # Pick the 3 correct viral prompt parts
+    for step in range(3):
+        correct_idx = unibot.PROMPTS[step]["correct_index"]
+        out = unibot.choose_prompt_option(correct_idx)
+        assert out["correct"] is True
+
+    assert unibot.phase == "RENDER"
+
+    # Simulate surviving until 100% progress
+    for _ in range(300):
+        unibot.update(0.1, move_dir=0, fire=True)
+        if unibot.finished:
+            break
+
+    assert unibot.finished
+    assert unibot.won is True
+
+
+def test_act3_delegate_duel_three_protests_win():
+    gs = GameState()
+    gs.start_game()
+    gs.complete_tiger(0)
+    gs.complete_tiger(1)
+    duel = DelegateDuelLogic(gs)
+
+    assert duel.step == 0
+    # Wrong option damages HP and does not advance
+    hp0 = gs.chamuyo_hp
+    wrong_idx = (duel.OBJECTIONS[0]["correct_index"] + 1) % 3
+    r_bad = duel.present_evidence(wrong_idx)
+    assert r_bad["correct"] is False
+    assert gs.chamuyo_hp < hp0
+    assert duel.step == 0
+
+    # Present all 3 correct proofs
+    for i in range(3):
+        ok = duel.present_evidence(duel.OBJECTIONS[i]["correct_index"])
+        assert ok["correct"] is True
+
+    assert duel.finished
+    assert duel.won is True
+
+
+def test_act3_timeout_on_objection_penalizes_hp():
+    gs = GameState()
+    gs.start_game()
+    duel = DelegateDuelLogic(gs)
+    hp0 = gs.chamuyo_hp
+    duel.update(duel.OBJECTION_TIME + 0.5)
+    assert gs.chamuyo_hp < hp0
+    assert gs.status == GameStatus.PLAYING
