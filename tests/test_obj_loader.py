@@ -1,0 +1,60 @@
+"""Tests for Wavefront .obj parser and procedural mesh builders (no GL context needed)."""
+
+from pathlib import Path
+import numpy as np
+import pytest
+
+from operacion_tigre.engine.mesh import build_box_data, build_uni_tiger_obj_text, parse_obj_text
+
+
+def test_parse_obj_text_triangulates_quads_and_generates_normals():
+    obj = """
+    v 0 0 0
+    v 1 0 0
+    v 1 1 0
+    v 0 1 0
+    f 1 2 3 4
+    """
+    verts, indices = parse_obj_text(obj)
+    # 2 triangles = 6 indices; stride = 11 floats (pos3, norm3, uv2, col3)
+    assert len(indices) == 6
+    assert verts.ndim == 2
+    assert verts.shape[1] == 11
+    # Normals should point along +Z
+    np.testing.assert_allclose(verts[0, 3:6], [0.0, 0.0, 1.0], atol=1e-5)
+
+
+def test_parse_obj_text_preserves_explicit_normals_and_uvs():
+    obj = """
+    v 0 0 0
+    v 1 0 0
+    v 0 1 0
+    vt 0.0 0.0
+    vt 1.0 0.0
+    vt 0.0 1.0
+    vn 0.0 1.0 0.0
+    f 1/1/1 2/2/1 3/3/1
+    """
+    verts, indices = parse_obj_text(obj)
+    assert len(indices) == 3
+    np.testing.assert_allclose(verts[1, 6:8], [1.0, 0.0], atol=1e-5)
+    np.testing.assert_allclose(verts[0, 3:6], [0.0, 1.0, 0.0], atol=1e-5)
+
+
+def test_parse_obj_text_rejects_empty_mesh():
+    with pytest.raises(ValueError):
+        parse_obj_text("# comment only\n")
+
+
+def test_uni_tiger_obj_asset_is_valid_and_under_1mb():
+    text = build_uni_tiger_obj_text()
+    assert len(text.encode("utf-8")) < 1_000_000
+    verts, indices = parse_obj_text(text)
+    assert len(indices) >= 36
+    assert verts.shape[1] == 11
+
+
+def test_build_box_data_has_24_vertices_and_36_indices():
+    verts, indices = build_box_data(1.0, 2.0, 3.0, color=(0.8, 0.2, 0.1))
+    assert verts.shape == (24, 11)
+    assert len(indices) == 36
