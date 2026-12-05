@@ -125,72 +125,6 @@ def _create_classroom_floor_texture() -> int:
     return tex_id
 
 
-def _build_humanoid_mesh(
-    shirt_color: tuple[float, float, float],
-    pants_color: tuple[float, float, float] = (0.16, 0.20, 0.30),
-    hair_color: tuple[float, float, float] = (0.12, 0.10, 0.12),
-    accent_color: tuple[float, float, float] | None = None,
-    has_glasses: bool = False,
-    seated: bool = False,
-) -> GLMesh:
-    skin = (0.94, 0.78, 0.65)
-    shoe = (0.12, 0.12, 0.15)
-    white = (0.96, 0.96, 0.98)
-
-    if seated:
-        # Seated student posture (hips on chair at y~0.50, knees bent forward toward +Z)
-        parts = [
-            (*build_box_data(0.20, 0.10, 0.26, shoe), (-0.15, 0.05, 0.34)),
-            (*build_box_data(0.20, 0.10, 0.26, shoe), (0.15, 0.05, 0.34)),
-            (*build_box_data(0.18, 0.44, 0.18, pants_color), (-0.15, 0.28, 0.30)),
-            (*build_box_data(0.18, 0.44, 0.18, pants_color), (0.15, 0.28, 0.30)),
-            (*build_box_data(0.20, 0.18, 0.42, pants_color), (-0.15, 0.48, 0.12)),
-            (*build_box_data(0.20, 0.18, 0.42, pants_color), (0.15, 0.48, 0.12)),
-            (*build_box_data(0.56, 0.66, 0.32, shirt_color), (0.0, 0.88, -0.04)),
-            (*build_box_data(0.22, 0.20, 0.14, white), (0.0, 1.10, 0.08)),
-            # Arms resting forward toward desk/laptop
-            (*build_box_data(0.16, 0.18, 0.44, shirt_color), (-0.34, 0.90, 0.16)),
-            (*build_box_data(0.16, 0.18, 0.44, shirt_color), (0.34, 0.90, 0.16)),
-            (*build_box_data(0.13, 0.12, 0.13, skin), (-0.32, 0.88, 0.38)),
-            (*build_box_data(0.13, 0.12, 0.13, skin), (0.32, 0.88, 0.38)),
-            # Head + hair + eyes (front faces +Z)
-            (*build_box_data(0.40, 0.40, 0.40, skin), (0.0, 1.42, -0.02)),
-            (*build_box_data(0.44, 0.17, 0.44, hair_color), (0.0, 1.62, -0.03)),
-            (*build_box_data(0.44, 0.26, 0.12, hair_color), (0.0, 1.48, -0.19)),
-            (*build_box_data(0.07, 0.06, 0.04, (0.08, 0.08, 0.10)), (-0.10, 1.44, 0.19)),
-            (*build_box_data(0.07, 0.06, 0.04, (0.08, 0.08, 0.10)), (0.10, 1.44, 0.19)),
-        ]
-        if has_glasses:
-            parts.append((*build_box_data(0.14, 0.08, 0.05, (0.88, 0.96, 1.0)), (-0.10, 1.44, 0.20)))
-            parts.append((*build_box_data(0.14, 0.08, 0.05, (0.88, 0.96, 1.0)), (0.10, 1.44, 0.20)))
-    else:
-        parts = [
-            (*build_box_data(0.24, 0.12, 0.30, shoe), (-0.15, 0.06, 0.04)),
-            (*build_box_data(0.24, 0.12, 0.30, shoe), (0.15, 0.06, 0.04)),
-            (*build_box_data(0.20, 0.56, 0.20, pants_color), (-0.15, 0.38, 0.0)),
-            (*build_box_data(0.20, 0.56, 0.20, pants_color), (0.15, 0.38, 0.0)),
-            (*build_box_data(0.60, 0.72, 0.34, shirt_color), (0.0, 1.00, 0.0)),
-            (*build_box_data(0.24, 0.22, 0.36, white), (0.0, 1.24, 0.01)),
-            (*build_box_data(0.18, 0.54, 0.18, shirt_color), (-0.40, 1.00, 0.0)),
-            (*build_box_data(0.18, 0.54, 0.18, shirt_color), (0.40, 1.00, 0.0)),
-            (*build_box_data(0.15, 0.14, 0.15, skin), (-0.40, 0.68, 0.0)),
-            (*build_box_data(0.15, 0.14, 0.15, skin), (0.40, 0.68, 0.0)),
-            (*build_box_data(0.42, 0.42, 0.42, skin), (0.0, 1.58, 0.0)),
-            (*build_box_data(0.46, 0.18, 0.46, hair_color), (0.0, 1.80, -0.01)),
-            (*build_box_data(0.46, 0.28, 0.12, hair_color), (0.0, 1.64, -0.18)),
-            (*build_box_data(0.08, 0.07, 0.04, (0.08, 0.08, 0.10)), (-0.11, 1.60, 0.21)),
-            (*build_box_data(0.08, 0.07, 0.04, (0.08, 0.08, 0.10)), (0.11, 1.60, 0.21)),
-        ]
-        if has_glasses:
-            parts.append((*build_box_data(0.15, 0.09, 0.05, (0.88, 0.96, 1.0)), (-0.11, 1.60, 0.22)))
-            parts.append((*build_box_data(0.15, 0.09, 0.05, (0.88, 0.96, 1.0)), (0.11, 1.60, 0.22)))
-        if accent_color is not None:
-            parts.append((*build_box_data(0.42, 0.50, 0.18, accent_color), (0.0, 1.02, -0.24)))
-
-    v, idx = merge_mesh_parts(parts)
-    return GLMesh(v, idx)
-
-
 class Campus3DScene:
     """Walkable 3D UNI Classroom hub filled with desks, laptops, and animated student NPCs."""
 
@@ -234,41 +168,52 @@ class Campus3DScene:
             t_verts, t_idx = parse_obj_text(build_uni_tiger_obj_text(), default_color=(0.98, 0.76, 0.20))
         self.tiger_mesh = GLMesh(t_verts, t_idx)
 
-        # Main characters
-        self.player_mesh = _build_humanoid_mesh(
-            shirt_color=(0.56, 0.10, 0.18),  # UNI burgundy hoodie
-            pants_color=(0.14, 0.18, 0.28),
-            hair_color=(0.10, 0.08, 0.09),
-            accent_color=(0.20, 0.26, 0.36),  # backpack
-        )
-        self.keiko_mesh = _build_humanoid_mesh(
-            shirt_color=(0.96, 0.44, 0.10),  # orange blazer
-            pants_color=(0.14, 0.14, 0.20),
-            hair_color=(0.08, 0.07, 0.08),
-        )
-        self.delegate_mesh = _build_humanoid_mesh(
-            shirt_color=(0.14, 0.36, 0.68),  # delegate blue blazer
-            pants_color=(0.18, 0.20, 0.24),
-            hair_color=(0.14, 0.10, 0.09),
-            has_glasses=True,
-        )
+        # Load real Wavefront .obj + .mtl smooth organic layered 3D character models (< 300 KB each)
+        models_dir = (assets_root or Path("assets")) / "models"
+        self.player_mesh = GLMesh(*load_obj_file(models_dir / "player_uni.obj"))
+        self.keiko_mesh = GLMesh(*load_obj_file(models_dir / "keiko_npc.obj"))
+        self.delegate_mesh = GLMesh(*load_obj_file(models_dir / "delegate_npc.obj"))
 
-        # Diverse UNI Student NPCs (seated in classroom desks + 2 standing whispering in back corners)
+        # Diverse UNI Student NPCs sharing the smooth organic .obj geometry via .mtl layer overrides!
         student_palettes = [
-            ((0.18, 0.44, 0.58), (0.14, 0.14, 0.18), (0.10, 0.08, 0.08), True),   # teal hoodie + glasses
-            ((0.68, 0.18, 0.24), (0.18, 0.22, 0.30), (0.18, 0.12, 0.08), False),  # UNI crimson
-            ((0.24, 0.50, 0.28), (0.16, 0.18, 0.24), (0.09, 0.08, 0.10), False),  # olive green
-            ((0.76, 0.56, 0.18), (0.18, 0.18, 0.24), (0.12, 0.09, 0.08), True),   # mustard jacket + glasses
-            ((0.36, 0.24, 0.56), (0.14, 0.16, 0.22), (0.08, 0.07, 0.09), False),  # purple hoodie
-            ((0.26, 0.30, 0.38), (0.14, 0.14, 0.18), (0.22, 0.15, 0.10), True),   # slate sweater + glasses
+            ((0.18, 0.44, 0.58), (0.14, 0.14, 0.18), (0.10, 0.08, 0.08), (0.94, 0.77, 0.64), True),   # teal + glasses
+            ((0.68, 0.18, 0.24), (0.18, 0.22, 0.30), (0.18, 0.12, 0.08), (0.88, 0.68, 0.54), False),  # UNI crimson
+            ((0.24, 0.50, 0.28), (0.16, 0.18, 0.24), (0.09, 0.08, 0.10), (0.95, 0.80, 0.68), False),  # olive green
+            ((0.76, 0.56, 0.18), (0.18, 0.18, 0.24), (0.12, 0.09, 0.08), (0.84, 0.64, 0.50), True),   # mustard + glasses
+            ((0.36, 0.24, 0.56), (0.14, 0.16, 0.22), (0.08, 0.07, 0.09), (0.92, 0.74, 0.60), False),  # purple hoodie
+            ((0.26, 0.30, 0.38), (0.14, 0.14, 0.18), (0.22, 0.15, 0.10), (0.96, 0.82, 0.70), True),   # slate + glasses
         ]
         self.seated_student_meshes = [
-            _build_humanoid_mesh(sh, pa, ha, has_glasses=gl, seated=True)
-            for sh, pa, ha, gl in student_palettes
+            GLMesh(
+                *load_obj_file(
+                    models_dir / ("student_seated_glasses.obj" if gl else "student_seated.obj"),
+                    material_overrides={"shirt": sh, "pants": pa, "hair": ha, "skin": sk},
+                )
+            )
+            for sh, pa, ha, sk, gl in student_palettes
         ]
         self.standing_student_meshes = [
-            _build_humanoid_mesh((0.20, 0.48, 0.62), (0.16, 0.18, 0.24), (0.10, 0.08, 0.08), accent_color=(0.16, 0.16, 0.20)),
-            _build_humanoid_mesh((0.64, 0.24, 0.30), (0.16, 0.18, 0.24), (0.16, 0.11, 0.08), has_glasses=True),
+            GLMesh(
+                *load_obj_file(
+                    models_dir / "student_standing.obj",
+                    material_overrides={
+                        "shirt": (0.20, 0.48, 0.62),
+                        "pants": (0.16, 0.18, 0.24),
+                        "hair": (0.10, 0.08, 0.08),
+                    },
+                )
+            ),
+            GLMesh(
+                *load_obj_file(
+                    models_dir / "student_standing.obj",
+                    material_overrides={
+                        "shirt": (0.64, 0.24, 0.30),
+                        "pants": (0.16, 0.18, 0.24),
+                        "hair": (0.16, 0.11, 0.08),
+                        "skin": (0.88, 0.69, 0.56),
+                    },
+                )
+            ),
         ]
 
         # 12 Seated students filling all 6 double desks + 2 standing classmates chatting near back!

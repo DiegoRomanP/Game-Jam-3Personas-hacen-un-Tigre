@@ -88,18 +88,19 @@ void main() {
     vec3 V = normalize(u_cam_pos - v_world_pos);
     vec3 L = normalize(-u_sun_dir);
 
-    // Hybrid Blinn-Phong + anime stepped cel-shading
+    // Hybrid Blinn-Phong + smooth-stepped stylized shading (sculpted volume on organic .obj meshes)
     float ndotl = max(dot(N, L), 0.0);
-    float toon = smoothstep(0.08, 0.14, ndotl) * 0.55 + smoothstep(0.55, 0.62, ndotl) * 0.45;
-    float diffuse_factor = mix(ndotl, toon, 0.65);
+    float toon = smoothstep(0.06, 0.20, ndotl) * 0.55 + smoothstep(0.50, 0.68, ndotl) * 0.45;
+    float diffuse_factor = mix(ndotl, toon, 0.42);
 
     vec3 H = normalize(L + V);
-    float spec = pow(max(dot(N, H), 0.0), 32.0);
-    float toon_spec = smoothstep(0.45, 0.55, spec) * 0.35;
+    float spec = pow(max(dot(N, H), 0.0), 42.0);
+    float smooth_spec = spec * 0.14 + smoothstep(0.55, 0.70, spec) * 0.08;
 
-    // Warm sun + cool shadow ambient
-    vec3 ambient = base * vec3(0.38, 0.40, 0.48);
-    vec3 sun_lit = base * diffuse_factor * vec3(1.05, 0.99, 0.90) + vec3(toon_spec);
+    // Hemisphere sky/ground ambient for realistic sculpted depth
+    float hemi = N.y * 0.5 + 0.5;
+    vec3 ambient = base * mix(vec3(0.32, 0.30, 0.36), vec3(0.48, 0.50, 0.56), hemi);
+    vec3 sun_lit = base * diffuse_factor * vec3(1.02, 0.98, 0.92) + vec3(smooth_spec);
 
     // Point light (e.g. cyan glow from UNIBOT PC / golden tiger statue)
     vec3 p_vec = u_point_pos - v_world_pos;

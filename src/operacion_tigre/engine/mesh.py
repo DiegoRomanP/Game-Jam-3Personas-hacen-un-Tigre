@@ -133,16 +133,35 @@ def build_cylinder_data(
     return np.array(verts, dtype=np.float32), np.array(indices, dtype=np.uint32)
 
 
+def parse_mtl_text(text: str) -> dict[str, tuple[float, float, float]]:
+    """Parse Wavefront .mtl diffuse colors (newmtl + Kd)."""
+    materials: dict[str, tuple[float, float, float]] = {}
+    current: str | None = None
+    for raw in text.splitlines():
+        line = raw.strip()
+        if not line or line.startswith("#"):
+            continue
+        parts = line.split()
+        tag = parts[0]
+        if tag == "newmtl" and len(parts) >= 2:
+            current = parts[1]
+        elif tag == "Kd" and current is not None and len(parts) >= 4:
+            materials[current] = (float(parts[1]), float(parts[2]), float(parts[3]))
+    return materials
+
+
 def parse_obj_text(
     text: str,
     default_color: tuple[float, float, float] = (0.95, 0.76, 0.24),
+    materials: dict[str, tuple[float, float, float]] | None = None,
 ) -> tuple[np.ndarray, np.ndarray]:
-    """Parse Wavefront .obj text (v, vt, vn, f with triangles or n-gons)."""
+    """Parse Wavefront .obj text (v, vt, vn, usemtl, f with triangles or n-gons)."""
     positions: list[tuple[float, float, float]] = []
     uvs: list[tuple[float, float]] = []
     normals: list[tuple[float, float, float]] = []
     verts: list[list[float]] = []
     indices: list[int] = []
+    mat_map = materials or {}
     r, g, b = default_color
 
     for raw in text.splitlines():
@@ -157,6 +176,8 @@ def parse_obj_text(
             uvs.append((float(parts[1]), float(parts[2])))
         elif tag == "vn" and len(parts) >= 4:
             normals.append((float(parts[1]), float(parts[2]), float(parts[3])))
+        elif tag == "usemtl" and len(parts) >= 2:
+            r, g, b = mat_map.get(parts[1], default_color)
         elif tag == "f" and len(parts) >= 4:
             face_tokens = parts[1:]
             parsed_face: list[tuple[int, int | None, int | None]] = []
@@ -204,8 +225,25 @@ def parse_obj_text(
 def load_obj_file(
     path: str | Path,
     default_color: tuple[float, float, float] = (0.95, 0.76, 0.24),
+    material_overrides: dict[str, tuple[float, float, float]] | None = None,
 ) -> tuple[np.ndarray, np.ndarray]:
-    return parse_obj_text(Path(path).read_text(encoding="utf-8"), default_color=default_color)
+    """Load Wavefront .obj file, auto-loading any sibling mtllib .mtl with optional color overrides."""
+    obj_path = Path(path)
+    text = obj_path.read_text(encoding="utf-8")
+    materials: dict[str, tuple[float, float, float]] = {}
+
+    for raw in text.splitlines():
+        line = raw.strip()
+        if line.startswith("mtllib "):
+            mtl_name = line.split(maxsplit=1)[1].strip()
+            mtl_path = obj_path.parent / mtl_name
+            if mtl_path.exists():
+                materials.update(parse_mtl_text(mtl_path.read_text(encoding="utf-8")))
+
+    if material_overrides:
+        materials.update(material_overrides)
+
+    return parse_obj_text(text, default_color=default_color, materials=materials)
 
 
 def _append_obj_box(
