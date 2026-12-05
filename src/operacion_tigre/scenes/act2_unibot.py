@@ -37,29 +37,29 @@ class UnibotLogic:
 
     PROMPTS: tuple[dict, ...] = (
         {
-            "question": "PASO 1/3 — ¿Qué criatura del Fenómeno del Niño aparece en la foto?",
+            "question": "PASO 1/3 — ¿Qué le pasó al profe de Computación Gráfica antes del examen?",
             "options": (
-                "Zancudo gigante talla XXL (con chaleco UNI)",
-                "Un gatito durmiendo en la biblioteca",
-                "Una paloma cualquiera de la plaza",
+                "Le picó un zancudo gigante XXL en plena clase y fue al hospital",
+                "Se quedó dormido viendo películas en su casa",
+                "Se le acabó la tinta del plumón de pizarra",
             ),
             "correct_index": 0,
         },
         {
-            "question": "PASO 2/3 — ¿Qué desastre climático ocurre en el campus?",
+            "question": "PASO 2/3 — ¿Qué pasó cuando el profe llegó al hospital?",
             "options": (
-                "Un día soleado sin ni una nube",
-                "Ola gigante del Fenómeno del Niño inundando la Av. Túpac Amaru",
-                "Una garúa ligera de 2 minutos",
+                "Lo atendieron en 5 minutos y regresó corriendo",
+                "¡El Fenómeno del Niño generó una ola gigante y se lo llevó!",
+                "Le recetaron una pastilla y ya está en la puerta",
             ),
             "correct_index": 1,
         },
         {
-            "question": "PASO 3/3 — ¿Qué sello vuelve la foto 100% incuestionable en WhatsApp?",
+            "question": "PASO 3/3 — ¿Qué sello vuelve la foto de UNIBOT 100% creíble en WhatsApp?",
             "options": (
                 "Marca de agua 'Hecho en Paint 98'",
                 "Texto pequeño 'Imagen ilustrativa'",
-                "Banner rojo: 'URGENTE EN VIVO — PUERTA 3 UNI (4K REAL)'",
+                "Banner rojo: 'URGENTE EN VIVO — OLA DEL NIÑO EN HOSPITAL (4K REAL)'",
             ),
             "correct_index": 2,
         },
@@ -274,7 +274,7 @@ class Act2UnibotScene:
         pygame.draw.rect(surf, (135, 34, 48), (arch_x - 110, arch_y - 95, 24, 95))
         pygame.draw.rect(surf, (135, 34, 48), (arch_x + 86, arch_y - 95, 24, 95))
         pygame.draw.rect(surf, (150, 38, 54), (arch_x - 124, arch_y - 122, 248, 30))
-        uni_t = self.font_sm.render("UNI • PUERTA 3", True, (250, 236, 195))
+        uni_t = self.font_sm.render("HOSPITAL UNI (+)", True, (250, 236, 195))
         surf.blit(uni_t, (arch_x - uni_t.get_width() // 2, arch_y - 116))
 
         # Step 2 unlocked: Giant Fenómeno del Niño Wave!
@@ -309,7 +309,7 @@ class Act2UnibotScene:
             pygame.draw.rect(surf, (210, 24, 34), (rect.x + 8, rect.bottom - 44, rect.w - 16, 36))
             dot_col = (255, 255, 255) if blink else (255, 110, 110)
             pygame.draw.circle(surf, dot_col, (rect.x + 26, rect.bottom - 26), 6)
-            banner = self.font_sm.render("EN VIVO • OLA + ZANCUDO EN PUERTA 3 UNI", True, (255, 255, 255))
+            banner = self.font_sm.render("EN VIVO • OLA DEL NIÑO SE LLEVÓ AL PROFE", True, (255, 255, 255))
             surf.blit(banner, (rect.x + 40, rect.bottom - 35))
 
         # Caption

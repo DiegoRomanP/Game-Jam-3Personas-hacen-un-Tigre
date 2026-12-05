@@ -122,12 +122,26 @@ class RetroAudio:
             "duel": self._to_sound(duel_mel, 0.12),
         }
 
+    _SFX_ALIASES: dict[str, str] = {
+        "blip": "move",
+        "hurt": "hit",
+        "protesto": "protest",
+        "shoot": "laser",
+        "tiger": "super",
+        "gameover": "defeat",
+    }
+
     def play_sfx(self, name: str) -> None:
         if not self.enabled or self.muted:
             return
-        snd = self._sfx.get(name)
+        resolved = self._SFX_ALIASES.get(name, name)
+        snd = self._sfx.get(resolved)
         if snd is not None:
             snd.play()
+
+    def play(self, name: str) -> None:
+        """Convenience alias for play_sfx supporting scene SFX names."""
+        self.play_sfx(name)
 
     def play_bgm(self, track: str | None) -> None:
         if not self.enabled or self._bgm_channel is None:

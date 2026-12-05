@@ -35,11 +35,11 @@ class DelegateDuelLogic:
             "claim": "«¡Un meme de WhatsApp no prueba nada! ¡Afuera no pasa nada, yo veo la calle tranquila!»",
             "options": (
                 "EXCUSA: «Es que hoy hace demasiado frío en Lima»",
-                "PRUEBA 2: Foto 4K de UNIBOT — Ola del Fenómeno del Niño + Zancudo XXL en Puerta 3",
+                "PRUEBA 2: Foto 4K UNIBOT — Al profe le picó un zancudo y una ola del Niño se lo llevó",
                 "EXCUSA: «Mi horóscopo dijo que hoy no rinda exámenes»",
             ),
             "correct_index": 1,
-            "counter_line": "¡PROTESTO! ¡Mira Puerta 3 EN VIVO! ¡Hay un zancudo talla XXL surfeando la ola!",
+            "counter_line": "¡PROTESTO! ¡Mira la foto 4K del hospital! ¡Al profe lo picó un zancudo y se lo llevó la ola!",
         },
         {
             "claim": "«¡Tch...! ¡Solo tienes DOS rumores sospechosos! ¡Con dos chismes nadie cancela el final!»",
