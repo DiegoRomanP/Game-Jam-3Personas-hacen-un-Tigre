@@ -1,4 +1,4 @@
-"""3D UNI Classroom Hub Scene rendered with OpenGL 3.3 Core (Toon + Blinn-Phong).
+"""3D UNI Classroom Hub Scene rendered with OpenGL 4.6 Core (Toon + Blinn-Phong + shadows + HDR bloom).
 
 Showcases Weeks 9-12 graphics concepts:
 - Model, View (look_at), Perspective Projection, and Normal Matrix (M^-1)^T
@@ -20,34 +20,35 @@ from pathlib import Path
 import numpy as np
 import pygame
 from OpenGL.GL import (
-    GL_COLOR_BUFFER_BIT,
     GL_CULL_FACE,
-    GL_DEPTH_BUFFER_BIT,
     GL_DEPTH_TEST,
     GL_LINEAR,
     GL_LINEAR_MIPMAP_LINEAR,
+    GL_MAX_TEXTURE_MAX_ANISOTROPY,
     GL_REPEAT,
     GL_RGBA,
-    GL_TEXTURE0,
+    GL_RGBA8,
     GL_TEXTURE_2D,
     GL_TEXTURE_MAG_FILTER,
+    GL_TEXTURE_MAX_ANISOTROPY,
     GL_TEXTURE_MIN_FILTER,
     GL_TEXTURE_WRAP_S,
     GL_TEXTURE_WRAP_T,
     GL_UNSIGNED_BYTE,
-    glActiveTexture,
-    glBindTexture,
-    glClear,
-    glClearColor,
+    glBindTextureUnit,
+    glCreateTextures,
     glDeleteTextures,
     glEnable,
-    glGenTextures,
-    glGenerateMipmap,
-    glTexImage2D,
-    glTexParameteri,
+    glGenerateTextureMipmap,
+    glGetFloatv,
+    glTextureParameterf,
+    glTextureParameteri,
+    glTextureStorage2D,
+    glTextureSubImage2D,
 )
 
 from operacion_tigre.engine.math3d import (
+    light_space_matrix,
     look_at,
     normal_matrix,
     perspective,
@@ -66,7 +67,17 @@ from operacion_tigre.engine.mesh import (
     merge_mesh_parts,
     parse_obj_text,
 )
-from operacion_tigre.engine.shader import TOON_3D_FRAG, TOON_3D_VERT, ShaderProgram
+from operacion_tigre.engine.particles import MODE_CONFETTI, MODE_OFF, MODE_SPARKS, GpuParticles
+from operacion_tigre.engine.postfx import HdrPipeline
+from operacion_tigre.engine.shader import (
+    TOON_3D_FRAG,
+    TOON_3D_VERT,
+    FrameUniforms,
+    ShaderProgram,
+    gl_create,
+    pack_frame_block,
+)
+from operacion_tigre.engine.shadow import ShadowMap
 from operacion_tigre.game_state import GameState, GameStatus
 
 
@@ -113,15 +124,15 @@ def _create_classroom_floor_texture() -> int:
             else:
                 img[y, x] = (210 + speckle, 203 + speckle, 190 + speckle, 255)
 
-    tex_id = glGenTextures(1)
-    glBindTexture(GL_TEXTURE_2D, tex_id)
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_REPEAT)
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_REPEAT)
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR)
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR)
-    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, size, size, 0, GL_RGBA, GL_UNSIGNED_BYTE, img)
-    glGenerateMipmap(GL_TEXTURE_2D)
-    glBindTexture(GL_TEXTURE_2D, 0)
+    tex_id = gl_create(glCreateTextures, GL_TEXTURE_2D)
+    glTextureStorage2D(tex_id, 8, GL_RGBA8, size, size)
+    glTextureSubImage2D(tex_id, 0, 0, 0, size, size, GL_RGBA, GL_UNSIGNED_BYTE, img)
+    glTextureParameteri(tex_id, GL_TEXTURE_WRAP_S, GL_REPEAT)
+    glTextureParameteri(tex_id, GL_TEXTURE_WRAP_T, GL_REPEAT)
+    glTextureParameteri(tex_id, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR)
+    glTextureParameteri(tex_id, GL_TEXTURE_MAG_FILTER, GL_LINEAR)
+    glTextureParameterf(tex_id, GL_TEXTURE_MAX_ANISOTROPY, min(16.0, float(glGetFloatv(GL_MAX_TEXTURE_MAX_ANISOTROPY))))
+    glGenerateTextureMipmap(tex_id)
     return tex_id
 
 
@@ -132,6 +143,13 @@ class Campus3DScene:
         self.width = width
         self.height = height
         self.shader = ShaderProgram(TOON_3D_VERT, TOON_3D_FRAG)
+        self.frame = FrameUniforms()
+        self.shadow = ShadowMap()
+        self.hdr = HdrPipeline(width, height)
+        self.particles = GpuParticles()
+        self._program = self.shader
+        self._shadow_pass = False
+        self._particle_clock = 0.0
         self.floor_tex = _create_classroom_floor_texture()
 
         # Player spawns in the central classroom aisle looking straight toward the board & students
@@ -153,12 +171,11 @@ class Campus3DScene:
 
         # Classroom geometry
         self.floor_mesh = GLMesh(*build_plane_data(20.6, 23.0, color=(1.0, 1.0, 1.0), uv_repeat=11.0))
-        self.static_world_mesh = self._build_classroom_architecture()
+        self.shell_mesh, self.static_world_mesh = self._build_classroom_architecture()
         self.lights_mesh = self._build_ceiling_lights_and_screens()
         self.unibot_screen_mesh = GLMesh(*build_box_data(0.10, 0.78, 1.24, color=(0.18, 0.95, 1.0)))
         self.beacon_mesh = GLMesh(*build_octahedron_data(0.42, color=(1.0, 0.88, 0.20)))
         self.station_ring_mesh = GLMesh(*build_cylinder_data(1.15, 0.06, 20, color=(1.0, 0.85, 0.22)))
-        self.confetti_mesh = GLMesh(*build_box_data(0.18, 0.18, 0.18, color=(1.0, 0.85, 0.2)))
 
         # Wavefront .obj Golden UNI Tiger statue (< 1 MB) displayed as Computación Gráfica centerpiece
         obj_path = (assets_root or Path("assets")) / "models" / "uni_tiger.obj"
@@ -238,7 +255,7 @@ class Campus3DScene:
             StudentNPC(6.8, 7.0, -0.7, 1, 2.4, seated=False),
         )
 
-    def _build_classroom_architecture(self) -> GLMesh:
+    def _build_classroom_architecture(self) -> tuple[GLMesh, GLMesh]:
         wall_cream = (0.91, 0.89, 0.84)
         ceiling_col = (0.86, 0.87, 0.90)
         maroon = (0.54, 0.11, 0.18)       # UNI burgundy trim
@@ -254,6 +271,7 @@ class Campus3DScene:
         paper = (0.96, 0.96, 0.92)
         laptop_body = (0.18, 0.20, 0.25)
 
+        shell: list[tuple[np.ndarray, np.ndarray, tuple[float, float, float]]] = []
         parts: list[tuple[np.ndarray, np.ndarray, tuple[float, float, float]]] = []
 
         # Central classroom walkway runner
@@ -261,15 +279,15 @@ class Campus3DScene:
         parts.append((*build_box_data(2.45, 0.015, 16.7, trim), (0.0, 0.008, -0.5)))
 
         # Enclosed 4 Classroom Walls + Structural Ceiling Slab
-        parts.append((*build_box_data(20.6, 5.4, 0.5, wall_cream), (0.0, 2.7, -10.8)))   # North (board wall)
-        parts.append((*build_box_data(20.6, 5.4, 0.5, wall_cream), (0.0, 2.7, 11.4)))    # South (back wall)
-        parts.append((*build_box_data(0.5, 5.4, 22.4, wall_cream), (-10.0, 2.7, 0.3)))   # West wall
-        parts.append((*build_box_data(0.5, 5.4, 22.4, wall_cream), (10.0, 2.7, 0.3)))    # East wall
-        parts.append((*build_box_data(20.6, 0.25, 22.4, ceiling_col), (0.0, 5.45, 0.3))) # Ceiling!
+        shell.append((*build_box_data(20.6, 5.4, 0.5, wall_cream), (0.0, 2.7, -10.8)))   # North (board wall)
+        shell.append((*build_box_data(20.6, 5.4, 0.5, wall_cream), (0.0, 2.7, 11.4)))    # South (back wall)
+        shell.append((*build_box_data(0.5, 5.4, 22.4, wall_cream), (-10.0, 2.7, 0.3)))   # West wall
+        shell.append((*build_box_data(0.5, 5.4, 22.4, wall_cream), (10.0, 2.7, 0.3)))    # East wall
+        shell.append((*build_box_data(20.6, 0.25, 22.4, ceiling_col), (0.0, 5.45, 0.3))) # Ceiling!
 
         # Ceiling Structural Beams (UNI burgundy transverse beams)
         for z in (-7.5, -2.5, 2.5, 7.5):
-            parts.append((*build_box_data(19.8, 0.30, 0.34, maroon), (0.0, 5.20, z)))
+            shell.append((*build_box_data(19.8, 0.30, 0.34, maroon), (0.0, 5.20, z)))
 
         # UNI Lower Wainscoting & Wall Columns
         parts.append((*build_box_data(20.0, 0.90, 0.14, maroon), (0.0, 0.45, -10.50)))
@@ -368,8 +386,7 @@ class Campus3DScene:
         parts.append((*build_box_data(0.28, 0.06, 0.72, (0.16, 0.18, 0.22)), (8.38, 1.02, -1.4)))  # keyboard
         parts.append((*build_box_data(0.60, 0.68, 0.42, (0.16, 0.18, 0.24)), (8.70, 1.32, -2.25))) # PC tower
 
-        v, idx = merge_mesh_parts(parts)
-        return GLMesh(v, idx)
+        return GLMesh(*merge_mesh_parts(shell)), GLMesh(*merge_mesh_parts(parts))
 
     def _build_ceiling_lights_and_screens(self) -> GLMesh:
         """Emissive fluorescent ceiling panels + glowing laptop displays on student desks."""
@@ -484,75 +501,96 @@ class Campus3DScene:
         tint: tuple[float, float, float] = (1.0, 1.0, 1.0),
         emissive: float = 0.0,
         use_tex: bool = False,
+        casts_shadow: bool = True,
     ) -> None:
-        self.shader.set_mat4("u_model", model)
-        self.shader.set_mat3("u_normal_mat", normal_matrix(model))
-        self.shader.set_vec3("u_tint", *tint)
-        self.shader.set_float("u_emissive", emissive)
-        self.shader.set_int("u_use_tex", 1 if use_tex else 0)
+        if self._shadow_pass and not casts_shadow:
+            return
+        prog = self._program
+        prog.set_mat4("u_model", model)
+        prog.set_mat3("u_normal_mat", normal_matrix(model))
+        prog.set_vec3("u_tint", *tint)
+        prog.set_float("u_emissive", emissive)
+        prog.set_int("u_use_tex", 1 if use_tex else 0)
         mesh.draw()
 
-    def render(self, game_state: GameState) -> None:
-        glEnable(GL_DEPTH_TEST)
-        glEnable(GL_CULL_FACE)
-
-        if game_state.status == GameStatus.VICTORY:
-            glClearColor(0.14, 0.20, 0.36, 1.0)
-            fog_col = (0.18, 0.24, 0.38)
-        else:
-            glClearColor(0.76, 0.80, 0.86, 1.0)
-            fog_col = (0.78, 0.81, 0.85)
-        glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT)
-
-        # Camera setup (inside enclosed classroom walls; scenic interior orbit on Title/Victory)
+    def _camera(self, game_state: GameState) -> tuple[tuple[float, float, float], tuple[float, float, float]]:
         if game_state.status in (GameStatus.TITLE, GameStatus.VICTORY):
             ang = self.time_sec * (0.65 if game_state.status == GameStatus.VICTORY else 0.30)
             radius = 5.4 if game_state.status == GameStatus.VICTORY else 7.6
             cx = max(-8.6, min(8.6, math.sin(ang) * radius))
             cz = max(-8.8, min(9.8, 0.6 + math.cos(ang) * radius))
-            cam_pos = (cx, 3.1, cz)
-            cam_target = (0.0, 1.5, -3.5)
-        else:
-            fwd_x, fwd_z = -math.sin(self.player_yaw), -math.cos(self.player_yaw)
-            cx = max(-9.1, min(9.1, self.player_x - fwd_x * 3.5))
-            cz = max(-9.6, min(10.5, self.player_z - fwd_z * 3.5))
-            cam_pos = (cx, 2.75, cz)
-            cam_target = (
-                self.player_x + fwd_x * 4.8,
-                1.48,
-                self.player_z + fwd_z * 4.8,
-            )
+            return (cx, 3.1, cz), (0.0, 1.5, -3.5)
+        fwd_x, fwd_z = -math.sin(self.player_yaw), -math.cos(self.player_yaw)
+        cx = max(-9.1, min(9.1, self.player_x - fwd_x * 3.5))
+        cz = max(-9.6, min(10.5, self.player_z - fwd_z * 3.5))
+        target = (self.player_x + fwd_x * 4.8, 1.48, self.player_z + fwd_z * 4.8)
+        return (cx, 2.75, cz), target
 
-        view = look_at(cam_pos, cam_target, (0.0, 1.0, 0.0))
-        proj = perspective(60.0, self.width / float(self.height), 0.1, 80.0)
-
-        self.shader.use()
-        self.shader.set_mat4("u_view", view)
-        self.shader.set_mat4("u_proj", proj)
-        self.shader.set_vec3("u_cam_pos", *cam_pos)
-        self.shader.set_vec3("u_sun_dir", -0.35, -0.88, -0.28)
-        self.shader.set_vec3("u_fog_color", *fog_col)
-        self.shader.set_float("u_fog_density", 0.012)
-
-        if game_state.status == GameStatus.VICTORY:
-            self.shader.set_vec3("u_point_pos", 0.0, 3.6, -3.5)
-            self.shader.set_vec3("u_point_color", 1.0, 0.85, 0.25)
+    def render(self, game_state: GameState) -> None:
+        victory = game_state.status == GameStatus.VICTORY
+        clear_col = (0.14, 0.20, 0.36) if victory else (0.76, 0.80, 0.86)
+        fog_col = (0.18, 0.24, 0.38) if victory else (0.78, 0.81, 0.85)
+        if victory:
+            point_pos, point_col = (0.0, 3.6, -3.5), (1.0, 0.85, 0.25)
         else:
             pulse = 0.86 + 0.14 * math.sin(self.time_sec * 4.0)
-            self.shader.set_vec3("u_point_pos", 8.2, 2.2, -1.4)
-            self.shader.set_vec3("u_point_color", 0.20 * pulse, 0.88 * pulse, 1.0 * pulse)
+            point_pos, point_col = (8.2, 2.2, -1.4), (0.20 * pulse, 0.88 * pulse, 1.0 * pulse)
 
+        sun_dir = (-0.35, -0.88, -0.28)
+        cam_pos, cam_target = self._camera(game_state)
+        self.frame.update(
+            pack_frame_block(
+                look_at(cam_pos, cam_target, (0.0, 1.0, 0.0)),
+                perspective(60.0, self.width / float(self.height), 0.1, 80.0),
+                light_space_matrix(sun_dir, (0.0, 1.5, 0.3), 15.5),
+                cam_pos,
+                sun_dir,
+                point_pos,
+                point_col,
+                fog_col,
+                0.012,
+            )
+        )
+
+        glEnable(GL_DEPTH_TEST)
+        glEnable(GL_CULL_FACE)
+
+        self._program = self.shadow.begin()
+        self._shadow_pass = True
+        self._draw_scene(game_state)
+        self._shadow_pass = False
+        self.shadow.end()
+
+        self.hdr.begin(clear_col)
+        self._program = self.shader
+        self.shader.use()
+        glBindTextureUnit(0, self.floor_tex)
+        self._draw_scene(game_state)
+
+        st = self.active_station(game_state)
+        if victory:
+            mode, emitter = MODE_CONFETTI, (0.0, 5.0, 0.0)
+        elif st is not None and game_state.status == GameStatus.PLAYING:
+            mode, emitter = MODE_SPARKS, (st.x, 2.95, st.z)
+        else:
+            mode, emitter = MODE_OFF, (0.0, 0.0, 0.0)
+        dt = min(max(self.time_sec - self._particle_clock, 0.0), 0.05)
+        self._particle_clock = self.time_sec
+        self.particles.update(dt, self.time_sec, mode, emitter)
+        self.particles.draw()
+
+        self.hdr.end()
+
+    def _draw_scene(self, game_state: GameState) -> None:
         # Textured classroom tile floor
-        glActiveTexture(GL_TEXTURE0)
-        glBindTexture(GL_TEXTURE_2D, self.floor_tex)
-        self.shader.set_int("u_tex", 0)
-        self._draw_mesh(self.floor_mesh, translate(0.0, 0.0, 0.3), use_tex=True)
+        self._draw_mesh(self.floor_mesh, translate(0.0, 0.0, 0.3), use_tex=True, casts_shadow=False)
 
         # Static UNI Classroom architecture & furniture
+        self._draw_mesh(self.shell_mesh, translate(0.0, 0.0, 0.0), casts_shadow=False)
         self._draw_mesh(self.static_world_mesh, translate(0.0, 0.0, 0.0))
 
         # Bright classroom fluorescent ceiling lights & glowing laptop screens
-        self._draw_mesh(self.lights_mesh, translate(0.0, 0.0, 0.0), emissive=0.92)
+        self._draw_mesh(self.lights_mesh, translate(0.0, 0.0, 0.0), emissive=0.92, casts_shadow=False)
 
         # Glowing UNIBOT monitor screen (East Lab station)
         glow = 0.78 + 0.20 * math.sin(self.time_sec * 5.0)
@@ -622,20 +660,10 @@ class Campus3DScene:
         if st is not None and game_state.status == GameStatus.PLAYING:
             b_y = 2.95 + 0.24 * math.sin(self.time_sec * 4.2)
             beacon_mat = translate(st.x, b_y, st.z) @ rotate_y(self.time_sec * 2.4)
-            self._draw_mesh(self.beacon_mesh, beacon_mat, emissive=0.85)
+            self._draw_mesh(self.beacon_mesh, beacon_mat, emissive=0.85, casts_shadow=False)
             ring_s = 1.0 + 0.12 * math.sin(self.time_sec * 5.0)
             ring_mat = translate(st.x, 0.04, st.z) @ scale(ring_s, 1.0, ring_s)
-            self._draw_mesh(self.station_ring_mesh, ring_mat, emissive=0.72)
-
-        # Victory celebration 3D confetti falling inside the classroom!
-        if game_state.status == GameStatus.VICTORY:
-            colors = [(1.0, 0.85, 0.18), (0.95, 0.25, 0.30), (0.20, 0.90, 1.0), (0.35, 0.95, 0.45)]
-            for i in range(28):
-                a = self.time_sec * 1.4 + i * (2.0 * math.pi / 28.0)
-                r = 2.0 + (i % 5) * 0.95
-                y = ((self.time_sec * 1.1 + i * 0.45) % 4.6) + 0.4
-                cm = translate(math.cos(a) * r, y, -2.5 + math.sin(a) * r) @ rotate_y(a * 2.0)
-                self._draw_mesh(self.confetti_mesh, cm, tint=colors[i % len(colors)], emissive=0.85)
+            self._draw_mesh(self.station_ring_mesh, ring_mat, emissive=0.72, casts_shadow=False)
 
     def delete(self) -> None:
         for m in (
@@ -645,7 +673,7 @@ class Campus3DScene:
             self.unibot_screen_mesh,
             self.beacon_mesh,
             self.station_ring_mesh,
-            self.confetti_mesh,
+            self.shell_mesh,
             self.tiger_mesh,
             self.player_mesh,
             self.keiko_mesh,
@@ -658,3 +686,7 @@ class Campus3DScene:
             glDeleteTextures(1, [self.floor_tex])
             self.floor_tex = 0
         self.shader.delete()
+        self.frame.delete()
+        self.shadow.delete()
+        self.hdr.delete()
+        self.particles.delete()

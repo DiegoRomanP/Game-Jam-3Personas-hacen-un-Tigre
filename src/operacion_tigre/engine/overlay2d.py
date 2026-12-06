@@ -1,27 +1,24 @@
 """2D pygame.Surface -> OpenGL GL_TEXTURE_2D fullscreen renderer with Post-FX shaders.
 
-Allows seamless 3D <-> 2D hybrid rendering inside a single OpenGL 3.3 Core context
+Allows seamless 3D <-> 2D hybrid rendering inside a single OpenGL 4.6 Core context
 without recreating SDL windows or losing GPU state.
 """
 
 from __future__ import annotations
 
-import ctypes
-
 import numpy as np
 import pygame
 from OpenGL.GL import (
-    GL_ARRAY_BUFFER,
     GL_BLEND,
     GL_CLAMP_TO_EDGE,
     GL_DEPTH_TEST,
+    GL_FALSE,
     GL_FLOAT,
     GL_LINEAR,
     GL_ONE_MINUS_SRC_ALPHA,
     GL_RGBA,
+    GL_RGBA8,
     GL_SRC_ALPHA,
-    GL_STATIC_DRAW,
-    GL_TEXTURE0,
     GL_TEXTURE_2D,
     GL_TEXTURE_MAG_FILTER,
     GL_TEXTURE_MIN_FILTER,
@@ -29,30 +26,30 @@ from OpenGL.GL import (
     GL_TEXTURE_WRAP_T,
     GL_TRIANGLE_STRIP,
     GL_UNSIGNED_BYTE,
-    glActiveTexture,
-    glBindBuffer,
-    glBindTexture,
+    glBindTextureUnit,
     glBindVertexArray,
     glBlendFunc,
-    glBufferData,
+    glCreateBuffers,
+    glCreateTextures,
+    glCreateVertexArrays,
     glDeleteBuffers,
     glDeleteTextures,
     glDeleteVertexArrays,
     glDisable,
     glDrawArrays,
     glEnable,
-    glEnableVertexAttribArray,
-    glGenBuffers,
-    glGenTextures,
-    glGenVertexArrays,
-    glTexImage2D,
-    glTexParameteri,
-    glTexSubImage2D,
+    glEnableVertexArrayAttrib,
+    glNamedBufferStorage,
+    glTextureParameteri,
+    glTextureStorage2D,
+    glTextureSubImage2D,
     glUniform2f,
-    glVertexAttribPointer,
+    glVertexArrayAttribBinding,
+    glVertexArrayAttribFormat,
+    glVertexArrayVertexBuffer,
 )
 
-from operacion_tigre.engine.shader import OVERLAY_2D_FRAG, OVERLAY_2D_VERT, ShaderProgram
+from operacion_tigre.engine.shader import OVERLAY_2D_FRAG, OVERLAY_2D_VERT, ShaderProgram, gl_create
 
 FX_CLEAN = 0
 FX_GAMEBOY = 1
@@ -83,26 +80,21 @@ class Overlay2D:
             ],
             dtype=np.float32,
         )
-        self.vao = glGenVertexArrays(1)
-        self.vbo = glGenBuffers(1)
-        glBindVertexArray(self.vao)
-        glBindBuffer(GL_ARRAY_BUFFER, self.vbo)
-        glBufferData(GL_ARRAY_BUFFER, quad.nbytes, quad, GL_STATIC_DRAW)
-        glEnableVertexAttribArray(0)
-        glVertexAttribPointer(0, 2, GL_FLOAT, False, 16, ctypes.c_void_p(0))
-        glEnableVertexAttribArray(1)
-        glVertexAttribPointer(1, 2, GL_FLOAT, False, 16, ctypes.c_void_p(8))
-        glBindVertexArray(0)
+        self.vao = gl_create(glCreateVertexArrays)
+        self.vbo = gl_create(glCreateBuffers)
+        glNamedBufferStorage(self.vbo, quad.nbytes, quad, 0)
+        glVertexArrayVertexBuffer(self.vao, 0, self.vbo, 0, 16)
+        for location, offset in ((0, 0), (1, 8)):
+            glEnableVertexArrayAttrib(self.vao, location)
+            glVertexArrayAttribFormat(self.vao, location, 2, GL_FLOAT, GL_FALSE, offset)
+            glVertexArrayAttribBinding(self.vao, location, 0)
 
-        self.tex_id = glGenTextures(1)
-        glBindTexture(GL_TEXTURE_2D, self.tex_id)
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR)
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR)
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE)
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE)
-        blank = np.zeros((height, width, 4), dtype=np.uint8)
-        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, width, height, 0, GL_RGBA, GL_UNSIGNED_BYTE, blank)
-        glBindTexture(GL_TEXTURE_2D, 0)
+        self.tex_id = gl_create(glCreateTextures, GL_TEXTURE_2D)
+        glTextureStorage2D(self.tex_id, 1, GL_RGBA8, width, height)
+        glTextureParameteri(self.tex_id, GL_TEXTURE_MIN_FILTER, GL_LINEAR)
+        glTextureParameteri(self.tex_id, GL_TEXTURE_MAG_FILTER, GL_LINEAR)
+        glTextureParameteri(self.tex_id, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE)
+        glTextureParameteri(self.tex_id, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE)
 
     def clear(self, color: tuple[int, int, int, int] = (0, 0, 0, 0)) -> None:
         self.surface.fill(color)
@@ -116,9 +108,8 @@ class Overlay2D:
         trans_type: int = TRANS_NONE,
     ) -> None:
         raw = pygame.image.tobytes(self.surface, "RGBA", True)
-        glActiveTexture(GL_TEXTURE0)
-        glBindTexture(GL_TEXTURE_2D, self.tex_id)
-        glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, self.width, self.height, GL_RGBA, GL_UNSIGNED_BYTE, raw)
+        glTextureSubImage2D(self.tex_id, 0, 0, 0, self.width, self.height, GL_RGBA, GL_UNSIGNED_BYTE, raw)
+        glBindTextureUnit(0, self.tex_id)
 
         # Output Merging: disable Z-Buffer during alpha-blended 2D overlay pass
         glDisable(GL_DEPTH_TEST)
@@ -126,7 +117,6 @@ class Overlay2D:
         glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA)
 
         self.shader.use()
-        self.shader.set_int("u_screen_tex", 0)
         self.shader.set_int("u_fx_mode", fx_mode)
         self.shader.set_float("u_time", time_sec)
         self.shader.set_float("u_transition", transition)

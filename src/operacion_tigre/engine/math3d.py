@@ -125,3 +125,17 @@ def ortho(
     m[1, 3] = -(top + bottom) / (top - bottom)
     m[2, 3] = -(z_far + z_near) / (z_far - z_near)
     return m
+
+
+def light_space_matrix(
+    light_dir: Sequence[float],
+    center: Sequence[float],
+    radius: float,
+) -> np.ndarray:
+    """Directional-light View-Projection covering a sphere of RADIUS around CENTER (shadow mapping)."""
+    d = np.asarray(light_dir, dtype=np.float32)
+    d = d / np.linalg.norm(d)
+    c = np.asarray(center, dtype=np.float32)
+    up = (0.0, 0.0, -1.0) if abs(float(d[1])) > 0.99 else (0.0, 1.0, 0.0)
+    view = look_at(c - d * radius * 2.0, c, up)
+    return ortho(-radius, radius, -radius, radius, 0.1, radius * 4.0) @ view

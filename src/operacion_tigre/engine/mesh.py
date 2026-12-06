@@ -6,7 +6,6 @@ Vertex buffer layout (stride = 11 float32 = 44 bytes):
 
 from __future__ import annotations
 
-import ctypes
 import math
 from pathlib import Path
 from typing import Iterable
@@ -330,55 +329,39 @@ def merge_mesh_parts(
 
 
 class GLMesh:
-    """OpenGL 3.3 VAO/VBO/EBO wrapper for indexed meshes."""
+    """OpenGL 4.6 DSA VAO/VBO/EBO wrapper for indexed meshes."""
 
     def __init__(self, vertices: np.ndarray, indices: np.ndarray) -> None:
         from OpenGL.GL import (
-            GL_ARRAY_BUFFER,
-            GL_ELEMENT_ARRAY_BUFFER,
+            GL_FALSE,
             GL_FLOAT,
-            GL_STATIC_DRAW,
-            glBindBuffer,
-            glBindVertexArray,
-            glBufferData,
-            glEnableVertexAttribArray,
-            glGenBuffers,
-            glGenVertexArrays,
-            glVertexAttribPointer,
+            glCreateBuffers,
+            glCreateVertexArrays,
+            glEnableVertexArrayAttrib,
+            glNamedBufferStorage,
+            glVertexArrayAttribBinding,
+            glVertexArrayAttribFormat,
+            glVertexArrayElementBuffer,
+            glVertexArrayVertexBuffer,
         )
 
+        from operacion_tigre.engine.shader import gl_create
+
+        vertices = np.ascontiguousarray(vertices, dtype=np.float32)
+        indices = np.ascontiguousarray(indices, dtype=np.uint32)
         self.index_count = int(len(indices))
-        self.vao = glGenVertexArrays(1)
-        self.vbo = glGenBuffers(1)
-        self.ebo = glGenBuffers(1)
+        self.vao = gl_create(glCreateVertexArrays)
+        self.vbo = gl_create(glCreateBuffers)
+        self.ebo = gl_create(glCreateBuffers)
+        glNamedBufferStorage(self.vbo, vertices.nbytes, vertices, 0)
+        glNamedBufferStorage(self.ebo, indices.nbytes, indices, 0)
 
-        glBindVertexArray(self.vao)
-        glBindBuffer(GL_ARRAY_BUFFER, self.vbo)
-        glBufferData(
-            GL_ARRAY_BUFFER,
-            vertices.nbytes,
-            np.ascontiguousarray(vertices, dtype=np.float32),
-            GL_STATIC_DRAW,
-        )
-        glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, self.ebo)
-        glBufferData(
-            GL_ELEMENT_ARRAY_BUFFER,
-            indices.nbytes,
-            np.ascontiguousarray(indices, dtype=np.uint32),
-            GL_STATIC_DRAW,
-        )
-
-        # layout(0) pos3, (1) normal3, (2) uv2, (3) color3
-        glEnableVertexAttribArray(0)
-        glVertexAttribPointer(0, 3, GL_FLOAT, False, STRIDE_BYTES, ctypes.c_void_p(0))
-        glEnableVertexAttribArray(1)
-        glVertexAttribPointer(1, 3, GL_FLOAT, False, STRIDE_BYTES, ctypes.c_void_p(12))
-        glEnableVertexAttribArray(2)
-        glVertexAttribPointer(2, 2, GL_FLOAT, False, STRIDE_BYTES, ctypes.c_void_p(24))
-        glEnableVertexAttribArray(3)
-        glVertexAttribPointer(3, 3, GL_FLOAT, False, STRIDE_BYTES, ctypes.c_void_p(32))
-
-        glBindVertexArray(0)
+        glVertexArrayVertexBuffer(self.vao, 0, self.vbo, 0, STRIDE_BYTES)
+        glVertexArrayElementBuffer(self.vao, self.ebo)
+        for location, (size, offset) in enumerate(((3, 0), (3, 12), (2, 24), (3, 32))):
+            glEnableVertexArrayAttrib(self.vao, location)
+            glVertexArrayAttribFormat(self.vao, location, size, GL_FLOAT, GL_FALSE, offset)
+            glVertexArrayAttribBinding(self.vao, location, 0)
 
     def draw(self) -> None:
         from OpenGL.GL import GL_TRIANGLES, GL_UNSIGNED_INT, glBindVertexArray, glDrawElements
