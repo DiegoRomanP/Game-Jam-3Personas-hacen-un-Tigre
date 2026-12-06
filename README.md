@@ -1,6 +1,6 @@
 # Operación Tigre: Final de Gráfica (PC5 — Computación Gráfica UNI)
 
-Videojuego híbrido **3D + 2D** en **Python + PyGame + PyOpenGL (OpenGL 3.3 Core Profile)** inspirado en el proverbio chino **«Tres personas hacen un tigre»** (*三人成虎*), pensado para jugarse y resolverse en **menos de 5 minutos**.
+Videojuego híbrido **3D + 2D** en **Python + PyGame + PyOpenGL (OpenGL 4.6 Core Profile)** inspirado en el proverbio chino **«Tres personas hacen un tigre»** (*三人成虎*), pensado para jugarse y resolverse en **menos de 5 minutos**.
 
 ## Premisa
 Faltan **5:00 minutos** para el Examen Final de Computación Gráfica en la UNI y necesitas fabricar **3 pruebas virales** que se refuercen entre sí hasta que todo el salón crea que el examen se canceló:
@@ -11,7 +11,7 @@ Faltan **5:00 minutos** para el Examen Final de Computación Gráfica en la UNI 
 
 ## Requisitos e instalación
 
-Requiere **Python 3.11+** y [`uv`](https://docs.astral.sh/uv/) (o `pip`).
+Requiere **Python 3.11+**, una GPU/driver con **OpenGL 4.6 Core** (no funciona en macOS) y [`uv`](https://docs.astral.sh/uv/) (o `pip`).
 
 ```bash
 uv sync
@@ -40,7 +40,11 @@ uv run operacion-tigre
 - **Derrota:** El reloj de `05:00` llega a `00:00` o tu barra de **Chamuyo HP** cae a `0`.
 
 ## Conceptos de Computación Gráfica aplicados (Semanas 9–12)
-- **Pipeline moderno OpenGL 3.3 Core:** VAO, VBO, EBO, shaders GLSL 330 compilados dinámicamente, `GL_DOUBLEBUFFER` y MSAA 4x.
+- **Pipeline moderno OpenGL 4.6 Core:** Direct State Access (`glCreate*`, `glNamedBufferStorage`, `glTextureStorage2D`), shaders GLSL 460 con `layout(binding)`, Uniform Buffer Object `std140` por frame y salida de depuración `KHR_debug`.
+- **Sombras en tiempo real:** *shadow mapping* direccional 2048² con `sampler2DShadow` y PCF 3×3.
+- **HDR + Bloom + Tonemapping:** framebuffer MSAA 4x `RGBA16F`, *bright-pass* y desenfoque gaussiano separable en **compute shaders**, tonemapping ACES.
+- **Partículas en GPU:** simulación en *compute shader* sobre un SSBO (chispas doradas en el objetivo y confeti de victoria) dibujadas como *point sprites* HDR.
+- **Filtrado anisotrópico 16×** (núcleo en 4.6) en la textura del piso.
 - **Transformaciones 3D y cámara:** Matrices `Model`, `View` (`look_at`), `Perspective`, y **Matriz Normal** `(M^-1)^T` para normales correctas bajo escalado no uniforme.
 - **Iluminación híbrida:** Blinn-Phong + *cel-shading* (Toon) + luz puntual dinámica en el monitor de UNIBOT + luz de borde (*rim lighting*) + niebla exponencial.
 - **Modelos `.obj` y texturas 2D:** Carga de `assets/models/uni_tiger.obj` (< 1 MB) y textura procedural `GL_TEXTURE_2D` con mipmaps en el piso del patio.

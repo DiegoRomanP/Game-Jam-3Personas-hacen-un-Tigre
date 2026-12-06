@@ -8,7 +8,7 @@
 Build a complete, self-contained, playable 3D+2D video game in **Python (`pygame` + `PyOpenGL` + `numpy`)** managed with `uv` that:
 - Completes cleanly in **under 5 minutes** (target 3.5–4.5 minutes, enforced by a visible `05:00` countdown).
 - Is **immediately understandable** to an unfamiliar university student playtester (clear rules on title screen, permanent HUD, objective beacons and directional hints).
-- Showcases modern **OpenGL 3.3 Core Profile** graphics grounded directly in Weeks 9–12 theory (MVP matrices, `(M^-1)^T` normal matrix, Blinn-Phong + anime cel-shading, `.obj` mesh loading $\le 1\text{ MB}$, depth testing vs alpha blending, and 2D-Surface-to-GL-Texture post-processing shaders).
+- Showcases modern **OpenGL 4.6 Core Profile** graphics grounded directly in Weeks 9–12 theory (MVP matrices, `(M^-1)^T` normal matrix, Blinn-Phong + anime cel-shading, `.obj` mesh loading $\le 1\text{ MB}$, depth testing vs alpha blending, and 2D-Surface-to-GL-Texture post-processing shaders).
 - Delivers high-creativity Peruvian UNI + anime + meme storytelling around *"Tres personas hacen un tigre"*.
 
 ## 2. Non-Goals & Anti-Goals
@@ -19,8 +19,9 @@ Build a complete, self-contained, playable 3D+2D video game in **Python (`pygame
 - No long unskippable cutscenes that could push gameplay past 5 minutes.
 
 ## 3. Technical Architecture (Chosen Approach: Approach A)
-**Unified OpenGL 3.3 Core Pipeline (3D Toon/Blinn-Phong + 2D-in-Texture Post-FX):**
-- Single `pygame.display.set_mode((1280, 720), DOUBLEBUF | OPENGL)` window with MSAA 4x and Core 3.3 profile.
+**Unified OpenGL 4.6 Core Pipeline (3D Toon/Blinn-Phong + shadows + HDR bloom + 2D-in-Texture Post-FX):**
+- *Updated 2026-12-06:* migrated from 3.3 to 4.6 Core (DSA, UBO/SSBO, compute shaders, KHR_debug). See `.plans/specs/2026-12-06-opengl46-upgrade.md`.
+- Single `pygame.display.set_mode((1280, 720), DOUBLEBUF | OPENGL)` window with a Core 4.6 debug profile; MSAA 4x lives in the HDR offscreen framebuffer.
 - **3D Pass (`GL_DEPTH_TEST` on):** Renders the stylized UNI corridor/courtyard, low-poly interactive NPCs/stations, and a lightweight `.obj` Golden Tiger statue (`assets/models/uni_tiger.obj`, <50 KB) using GLSL 330 Blinn-Phong + cel-shading + rim light + fog.
 - **2D Pass (`GL_DEPTH_TEST` off, `GL_BLEND` on):** Renders HUD, Title/End screens, and the three 2D encounter scenes onto an off-screen RGBA `pygame.Surface`, uploads it via `glTexSubImage2D` to a `GL_TEXTURE_2D`, and draws a fullscreen quad with selectable GLSL post-processing modes:
   - `0`: Clean HUD / UI
@@ -31,7 +32,7 @@ Build a complete, self-contained, playable 3D+2D video game in **Python (`pygame
 - **Audio:** Procedural 8-bit chiptune loops and SFX synthesized via `numpy` + `pygame.sndarray` (with graceful headless/no-audio fallback).
 
 ### Approaches Considered
-- **Approach A (Selected):** Unified OpenGL 3.3 Core + 2D-in-Texture Post-FX. Zero window glitches, 60 FPS, demonstrates shaders in both 3D and 2D.
+- **Approach A (Selected):** Unified OpenGL 4.6 Core + 2D-in-Texture Post-FX. Zero window glitches, 60 FPS, demonstrates shaders in both 3D and 2D.
 - **Approach B (Rejected):** Recreating SDL modes between 2D and 3D. Unstable across drivers/Wayland/X11 and loses GL resources.
 - **Approach C (Rejected):** Pure 3D switching Perspective ↔ Orthographic. Loses crisp Game Boy 2D pixel aesthetic and slows down UNIBOT UI readability.
 
