@@ -1,4 +1,4 @@
-"""Main Unified OpenGL 3.3 Core Application for Operación Tigre: Final de Gráfica.
+"""Main Unified OpenGL 4.6 Core Application for Operación Tigre: Final de Gráfica.
 
 Single SDL/OpenGL window combining:
 - 3D UNI Campus Hub (Toon + Blinn-Phong + .obj Golden Tiger + Procedural Texture)
@@ -10,10 +10,29 @@ from __future__ import annotations
 
 import argparse
 import sys
+import time
 from pathlib import Path
 
 import pygame
-from OpenGL.GL import GL_NO_ERROR, glGetError, glViewport
+from OpenGL.GL import (
+    GL_DEBUG_OUTPUT,
+    GL_DEBUG_OUTPUT_SYNCHRONOUS,
+    GL_DEBUG_SEVERITY_HIGH,
+    GL_DEBUG_SEVERITY_MEDIUM,
+    GL_MAJOR_VERSION,
+    GL_MINOR_VERSION,
+    GL_NO_ERROR,
+    GL_RENDERER,
+    GL_VERSION,
+    GLDEBUGPROC,
+    glDebugMessageCallback,
+    glEnable,
+    glFinish,
+    glGetError,
+    glGetIntegerv,
+    glGetString,
+    glViewport,
+)
 
 from operacion_tigre.engine.audio import RetroAudio
 from operacion_tigre.engine.overlay2d import (
@@ -51,25 +70,40 @@ def _find_assets_root() -> Path:
 
 def _init_opengl_window(width: int, height: int) -> pygame.Surface:
     pygame.init()
-    pygame.display.gl_set_attribute(pygame.GL_CONTEXT_MAJOR_VERSION, 3)
-    pygame.display.gl_set_attribute(pygame.GL_CONTEXT_MINOR_VERSION, 3)
+    pygame.display.gl_set_attribute(pygame.GL_CONTEXT_MAJOR_VERSION, 4)
+    pygame.display.gl_set_attribute(pygame.GL_CONTEXT_MINOR_VERSION, 6)
     pygame.display.gl_set_attribute(pygame.GL_CONTEXT_PROFILE_MASK, pygame.GL_CONTEXT_PROFILE_CORE)
+    pygame.display.gl_set_attribute(pygame.GL_CONTEXT_FLAGS, pygame.GL_CONTEXT_DEBUG_FLAG)
     pygame.display.gl_set_attribute(pygame.GL_DEPTH_SIZE, 24)
     pygame.display.gl_set_attribute(pygame.GL_DOUBLEBUFFER, 1)
-
-    flags = pygame.DOUBLEBUF | pygame.OPENGL
     try:
-        pygame.display.gl_set_attribute(pygame.GL_MULTISAMPLEBUFFERS, 1)
-        pygame.display.gl_set_attribute(pygame.GL_MULTISAMPLESAMPLES, 4)
-        screen = pygame.display.set_mode((width, height), flags)
-    except pygame.error:
-        pygame.display.gl_set_attribute(pygame.GL_MULTISAMPLEBUFFERS, 0)
-        pygame.display.gl_set_attribute(pygame.GL_MULTISAMPLESAMPLES, 0)
-        screen = pygame.display.set_mode((width, height), flags)
+        screen = pygame.display.set_mode((width, height), pygame.DOUBLEBUF | pygame.OPENGL)
+    except pygame.error as exc:
+        raise RuntimeError(f"Se requiere OpenGL 4.6 Core: {exc}") from exc
+
+    version = (glGetIntegerv(GL_MAJOR_VERSION), glGetIntegerv(GL_MINOR_VERSION))
+    if version < (4, 6):
+        raise RuntimeError(f"Se requiere OpenGL 4.6 Core, el driver ofrece {version[0]}.{version[1]}")
 
     pygame.display.set_caption(WINDOW_TITLE)
     glViewport(0, 0, width, height)
     return screen
+
+
+def _install_debug_output() -> tuple[GLDEBUGPROC, list[str]]:
+    errors: list[str] = []
+
+    def on_message(source, msg_type, msg_id, severity, length, message, user_param) -> None:
+        text = message[:length].decode("utf-8", errors="replace") if isinstance(message, bytes) else str(message)
+        if severity in (GL_DEBUG_SEVERITY_HIGH, GL_DEBUG_SEVERITY_MEDIUM):
+            errors.append(text)
+            print(f"[GL DEBUG] {text}", file=sys.stderr)
+
+    callback = GLDEBUGPROC(on_message)
+    glEnable(GL_DEBUG_OUTPUT)
+    glEnable(GL_DEBUG_OUTPUT_SYNCHRONOUS)
+    glDebugMessageCallback(callback, None)
+    return callback, errors
 
 
 class OperacionTigreApp:
@@ -79,6 +113,7 @@ class OperacionTigreApp:
         self.width = width
         self.height = height
         self.screen = _init_opengl_window(width, height)
+        self._gl_debug_callback, self.gl_debug_errors = _install_debug_output()
         self.clock = pygame.time.Clock()
         self.audio = RetroAudio()
         self.game_state = GameState()
@@ -306,7 +341,8 @@ class OperacionTigreApp:
         pygame.display.flip()
 
     def run_smoke_test(self) -> int:
-        """Render every scene in real OpenGL 3.3 Core and verify zero GL errors."""
+        """Render every scene in real OpenGL 4.6 Core and verify zero GL errors."""
+        print(f"[SMOKE] {glGetString(GL_VERSION).decode()} | {glGetString(GL_RENDERER).decode()}")
         stages = [
             ("TITLE", lambda: None),
             ("CAMPUS_3D", lambda: self._restart_game()),
@@ -331,10 +367,18 @@ class OperacionTigreApp:
                 self.update(1.0 / 60.0)
                 self.render()
                 err = glGetError()
-                if err != GL_NO_ERROR:
+                if err != GL_NO_ERROR or self.gl_debug_errors:
                     print(f"[SMOKE FAIL] OpenGL error 0x{err:X} in stage {name}", file=sys.stderr)
                     return 1
             print(f"[SMOKE OK] {name}")
+
+        frames = 120
+        start = time.perf_counter()
+        for _ in range(frames):
+            self.campus.render(self.game_state)
+        glFinish()
+        ms = (time.perf_counter() - start) * 1000.0 / frames
+        print(f"[SMOKE OK] HUB_3D {ms:.2f} ms/frame ({1000.0 / ms:.0f} FPS)")
         return 0
 
     def run(self) -> int:
@@ -359,7 +403,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--smoke-test",
         action="store_true",
-        help="Render all 3D and 2D stages in OpenGL 3.3 Core and exit with GL error check.",
+        help="Render all 3D and 2D stages in OpenGL 4.6 Core and exit with GL error check.",
     )
     args = parser.parse_args(argv)
 
