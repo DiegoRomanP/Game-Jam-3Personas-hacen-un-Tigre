@@ -344,7 +344,8 @@ class Campus3DScene:
                 self.env.sh9 if self.env else None,
             )
         )
-        self.point_lights.update([*self.baked.points, PointLight(point_pos, point_col, 14.0, 8.0)])
+        showcase = PointLight((0.6, 2.4, -3.1), (1.0, 0.84, 0.62), 3.0 + 2.0 * game_state.tigers_collected, 3.2)
+        self.point_lights.update([*self.baked.points, PointLight(point_pos, point_col, 14.0, 8.0), showcase])
         self.point_lights.bind()
 
         glEnable(GL_DEPTH_TEST)

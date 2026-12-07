@@ -19,6 +19,12 @@ from operacion_tigre.scenes.ui_text import (
 )
 
 
+DEFEAT_TIPS = (
+    "Consejo: Keiko anuncia su próximo ataque. Usa [2] Sticker Feriado contra el Super Ataque y guarda [4] Inka Kola para su FURIA.",
+    "Consejo: en UNIBOT dispara primero a los drones morados blindados; cada fuga cuesta 9 HP.",
+    "Consejo: en el Duelo las pruebas cambian de orden cada partida; lee antes de objetar, un error cuesta 20 HP.",
+)
+
 class HudAndScreens:
     """Renders crisp, properly-fitted Spanish UI overlays onto an RGBA PyGame surface."""
 
@@ -61,7 +67,7 @@ class HudAndScreens:
         )
         surf.blit(t1, (top_box.centerx - t1.get_width() // 2, top_box.y + 22))
         sub = render_fitted_text(
-            "«Tres personas hacen un tigre» — ¡Tienes 5:00 min para cancelar el examen final!",
+            "«Tres personas hacen un tigre»: 5:00 para cancelar el final. Si te detienes, el rumor se enfría.",
             "sans",
             22,
             (248, 242, 232),
@@ -74,19 +80,19 @@ class HudAndScreens:
             (
                 "1. RUMOR DE KEIKO",
                 "Batalla 2D estilo Pokémon GB",
-                "Difunde el feriado en el Mural del Salón y resiste sus contraataques.",
+                "La Presidenta desmiente el feriado: lee su próximo ataque y sobrevive a su FURIA.",
                 (148, 200, 48),
             ),
             (
                 "2. FOTO DE UNIBOT",
                 "IA + Arcade Anti-Verificadores",
-                "Inventa que al profe le picó un zancudo y una ola del Niño se lo llevó.",
+                "Fabrica la foto viral del profe y derriba los drones verificadores antes de que la desmientan.",
                 (64, 225, 255),
             ),
             (
                 "3. EL DELEGADO",
                 "Juicio Anime estilo Ace Attorney",
-                "¡PROTESTO! Combina tus 2 pruebas y hazlo el 3er testigo.",
+                "El Delegado duda: 11 s por objeción para volverlo el 3er testigo. Un error y el rumor muere.",
                 (238, 108, 255),
             ),
         ]
@@ -289,7 +295,7 @@ class HudAndScreens:
                 f"Tiempo restante:     {game_state.formatted_clock()}",
                 f"Chamuyo HP restante: {game_state.chamuyo_hp}/{MAX_HP}",
                 f"Tigres logrados:     {game_state.tigers_collected}/3",
-                "Consejo: Usa [2] Sticker Feriado para frenar el Super Ataque de Keiko y [4] Inka Kola para curarte.",
+                DEFEAT_TIPS[min(game_state.tigers_collected, 2)],
             ]
 
         surf.blit(h1, (box.centerx - h1.get_width() // 2, box.y + 34))
