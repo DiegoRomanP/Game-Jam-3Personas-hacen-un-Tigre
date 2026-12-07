@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass
+from pathlib import Path
 
 import pygame
 
@@ -20,6 +21,9 @@ from operacion_tigre.game_state import MAX_HP, GameState, GameStatus
 from operacion_tigre.scenes.ui_text import render_fitted_text
 
 # Classic Game Boy DMG 4-shade palette
+SPRITES_DIR = Path(__file__).resolve().parents[3] / "assets" / "sprites"
+BOSS_SCALE = 2
+
 GB_DARKEST = (15, 56, 15)
 GB_DARK = (48, 98, 48)
 GB_LIGHT = (139, 172, 15)
@@ -245,6 +249,7 @@ class Act1PokemonScene:
         self.height = height
         self.logic = PokemonBattleLogic(game_state)
         self.audio = audio
+        self.boss_frames = self._load_boss_frames()
         self.selected = 0
         self.time_sec = 0.0
         self.shake_timer = 0.0
@@ -403,6 +408,17 @@ class Act1PokemonScene:
             [(24 + ox, 310 + oy), (self.width - 24 + ox, 180 + oy), (self.width - 24 + ox, 458 + oy), (24 + ox, 458 + oy)],
         )
 
+    @staticmethod
+    def _load_boss_frames() -> tuple[pygame.Surface, pygame.Surface] | None:
+        try:
+            calm, rage = (
+                pygame.transform.scale_by(pygame.image.load(str(SPRITES_DIR / name)), BOSS_SCALE)
+                for name in ("keiko_boss.png", "keiko_boss_rage.png")
+            )
+        except (pygame.error, FileNotFoundError):
+            return None
+        return calm, rage
+
     def _draw_keiko_sprite(self, surf: pygame.Surface, cx: int, cy: int) -> None:
         if self.enemy_flash_timer > 0 and int(self.time_sec * 30) % 2 == 0:
             return
@@ -423,7 +439,12 @@ class Act1PokemonScene:
             warn = render_fitted_text("¡CARGANDO SUPER!", "monospace", 16, GB_DARKEST, 200)
             surf.blit(warn, (cx - warn.get_width() // 2, cy - 118))
 
-        self._draw_pixel_sprite(surf, KEIKO_PIXELS, cx, cy, px=11)
+        if self.boss_frames is None:
+            self._draw_pixel_sprite(surf, KEIKO_PIXELS, cx, cy, px=11)
+            return
+        frame = self.boss_frames[1 if self.logic.enraged else 0]
+        jitter = int(math.sin(self.time_sec * 37) * 3) if self.logic.enraged else 0
+        surf.blit(frame, (cx - frame.get_width() // 2 + jitter, cy + 78 - frame.get_height()))
 
     def _draw_player_sprite(self, surf: pygame.Surface, cx: int, cy: int) -> None:
         if self.player_flash_timer > 0 and int(self.time_sec * 30) % 2 == 0:
@@ -461,7 +482,7 @@ class Act1PokemonScene:
         enemy_box = pygame.Rect(48 + ox, 74 + oy, 468, 108)
         self._draw_gb_box(surf, enemy_box)
         self._draw_hp_bar(
-            surf, 74 + ox, 96 + oy, 416, self.logic.enemy_hp, self.logic.enemy_max_hp, "KEIKO Lv.99"
+            surf, 74 + ox, 96 + oy, 416, self.logic.enemy_hp, self.logic.enemy_max_hp, "PDTA. KEIKO Lv.99" + (" FURIA!" if self.logic.enraged else "")
         )
 
         # Player Status Box (mid-right)
