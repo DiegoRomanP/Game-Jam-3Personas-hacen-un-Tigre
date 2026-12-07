@@ -49,6 +49,7 @@ uv run operacion-tigre
 ## Créditos de referencias visuales
 - Jefa final: retrato oficial de dominio público de Keiko Fujimori (Wikimedia Commons), deformado y reducido a paleta Game Boy (`tools/sprites/build_keiko_boss.py`).
 - Estatua: modelada en Blender a partir de las proporciones de *Tiger Walking* de Hamish Mackie (CC BY-SA 4.0, Wikimedia Commons) (`tools/blender/build_tiger.py`).
+- Aula: replica una foto real de un aula universitaria peruana, *Full classroom in the Faculty of Law and Political Science in National University of San Marcos* de QM Keen (CC BY-SA 4.0, Wikimedia Commons). Toma de ella el piso de granito pulido, el cielo raso blanco liso, las fluorescentes lineales con rejilla, las cortinas de los ventanales, las carpetas de madera con estructura negra y los muros crema con zócalo gris. Texturas PBR de Poly Haven (CC0) (`tools/blender/build_classroom.py`).
 
 ## Conceptos de Computación Gráfica aplicados (Semanas 9–12)
 - **Pipeline moderno OpenGL 4.6 Core:** Direct State Access (`glCreate*`, `glNamedBufferStorage`, `glTextureStorage2D`), shaders GLSL 460 con `layout(binding)`, Uniform Buffer Object `std140` por frame y salida de depuración `KHR_debug`.

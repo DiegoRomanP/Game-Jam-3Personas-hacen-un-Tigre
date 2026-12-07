@@ -47,21 +47,22 @@ DESK_ROWS = [(bx, rz) for bx in (-4.15, 4.15) for rz in (-1.8, 1.2, 4.2)]
 WINDOWS_Z = (-4.0, 1.0, 6.0)
 
 MATERIALS = {
-    "Floor": dict(pbr="floor_tiles_06", tile=1.2),
+    "Floor": dict(pbr="granite_tile", tile=2.4, tint=(1.55, 1.7, 1.65)),
     "Wall": dict(pbr="beige_wall_001", tile=1.5),
     "Ceiling": dict(pbr="white_plaster_02", tile=2.0),
     "CrownMolding": dict(pbr="white_plaster_02", tile=1.0),
-    "Beam": dict(color=(0.54, 0.11, 0.18), rough=0.6),
     "FixtureHousing": dict(color=(0.92, 0.92, 0.94), rough=0.4, metal=0.6),
     "Fluorescent": dict(color=(1.0, 0.97, 0.93), rough=0.3, emit=12.0),
     "LaptopScreen": dict(color=(0.48, 0.86, 1.0), rough=0.15, emit=2.5),
     "Column": dict(pbr="white_plaster_02", tile=1.0, tint=(0.95, 0.93, 0.89)),
     "Wood": dict(pbr="wood_table_001", tile=1.0),
     "DarkWood": dict(pbr="wood_table_001", tile=1.0, tint=(0.62, 0.52, 0.46)),
-    "ChairBlue": dict(pbr="blue_metal_plate", tile=0.6),
+    "ChairBlue": dict(pbr="wood_table_001", tile=0.6, tint=(1.25, 0.95, 0.62)),
     "Locker": dict(pbr="blue_metal_plate", tile=1.0, tint=(0.75, 0.82, 0.95)),
-    "Steel": dict(color=(0.22, 0.25, 0.30), rough=0.35, metal=0.9),
+    "Steel": dict(color=(0.05, 0.05, 0.06), rough=0.45, metal=0.7),
     "Aluminium": dict(color=(0.72, 0.74, 0.77), rough=0.3, metal=1.0),
+    "Curtain": dict(color=(0.86, 0.80, 0.66), rough=0.95),
+    "Baseboard": dict(color=(0.30, 0.31, 0.32), rough=0.5),
     "Maroon": dict(color=(0.54, 0.11, 0.18), rough=0.55),
     "Runner": dict(color=(0.64, 0.15, 0.22), rough=0.95),
     "Trim": dict(color=(0.78, 0.66, 0.46), rough=0.5),
@@ -103,15 +104,13 @@ def shell_parts():
         box(p, "Wall", (0.5, 1.6, 22.7), (sx, 4.65, 0.3))
         for z0, z1 in ((-11.05, -5.7), (-2.3, -0.7), (2.7, 4.3), (7.7, 11.65)):
             box(p, "Wall", (0.5, 2.0, z1 - z0), (sx, 2.85, (z0 + z1) / 2))
-    for z in (-7.5, -2.5, 2.5, 7.5):
-        box(p, "Beam", (19.5, 0.30, 0.34), (0.0, 5.18, z), 0.012)
     for z in (-10.49, 11.09):
         box(p, "CrownMolding", (19.5, 0.14, 0.12), (0.0, 5.255, z), 0.02)
     for x in (-9.69, 9.69):
         box(p, "CrownMolding", (0.12, 0.14, 21.7), (x, 5.255, 0.3), 0.02)
     for x, z in FIXTURES:
-        box(p, "FixtureHousing", (2.3, 0.08, 0.65), (x, 5.285, z), 0.015)
-        box(p, "Fluorescent", (2.1, 0.02, 0.5), (x, 5.235, z))
+        box(p, "FixtureHousing", (3.6, 0.08, 0.36), (x, 5.285, z), 0.015)
+        box(p, "Fluorescent", (3.4, 0.02, 0.24), (x, 5.235, z))
     for bx, rz in DESK_ROWS:
         for dx in (-0.75, 0.75):
             box(p, "LaptopScreen", (0.40, 0.24, 0.004), (bx + dx - 0.16, 1.08, rz - 0.095))
@@ -128,6 +127,8 @@ def window(p, sx, c):
     box(p, "Aluminium", (0.07, 0.06, 3.24), (x, 2.85, c))
     box(p, "Glass", (0.02, 1.84, 3.24), (x, 2.85, c))
     box(p, "Trim", (0.24, 0.05, 3.6), (sx * 9.66, 1.825, c), 0.012)
+    for dz in (-1.95, 1.95):
+        box(p, "Curtain", (0.08, 3.0, 0.55), (sx * 9.62, 2.55, c + dz))
 
 
 def desk_row(p, bx, rz):
@@ -158,11 +159,9 @@ def static_parts():
     box(p, "Runner", (2.2, 0.02, 16.5), (0.0, 0.01, -0.5))
     box(p, "Trim", (2.45, 0.015, 16.7), (0.0, 0.0075, -0.5))
     for x0, x1 in ((-9.75, -8.45), (-6.95, 9.75)):
-        box(p, "Maroon", (x1 - x0, 0.90, 0.14), ((x0 + x1) / 2, 0.45, -10.50), 0.01)
-        box(p, "Trim", (x1 - x0, 0.05, 0.18), ((x0 + x1) / 2, 0.925, -10.48))
+        box(p, "Baseboard", (x1 - x0, 0.12, 0.06), ((x0 + x1) / 2, 0.06, -10.53), 0.008)
     for x in (-9.70, 9.70):
-        box(p, "Maroon", (0.14, 0.90, 21.7), (x, 0.45, 0.3), 0.01)
-        box(p, "Trim", (0.18, 0.05, 21.7), (x * 0.998, 0.925, 0.3))
+        box(p, "Baseboard", (0.06, 0.12, 21.7), (x * 1.003, 0.06, 0.3), 0.008)
     box(p, "DarkWood", (19.5, 0.14, 0.04), (0.0, 0.07, 11.13), 0.006)
     for z in (-6.5, -1.5, 3.5, 8.5):
         for x in (-9.55, 9.55):
