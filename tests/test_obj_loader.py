@@ -109,3 +109,13 @@ def test_generated_layered_character_obj_assets_valid_and_under_1mb():
         assert len(indices) >= 1000
         # Verify at least one vertex received the overridden shirt material layer
         assert np.any(np.all(np.isclose(verts[:, 8:11], [0.1, 0.9, 0.2], atol=1e-4), axis=1))
+
+
+def test_vertex_colors_multiply_material_color():
+    from operacion_tigre.engine.mesh import parse_obj_text
+
+    text = "v 0 0 0 0.5 0.5 0.5\nv 1 0 0\nv 0 1 0 0.25 1 1\nusemtl skin\nf 1 2 3\n"
+    verts, _ = parse_obj_text(text, materials={"skin": (0.8, 0.6, 0.4)})
+    assert verts[0][8:11].tolist() == pytest.approx([0.4, 0.3, 0.2])
+    assert verts[1][8:11].tolist() == pytest.approx([0.8, 0.6, 0.4])
+    assert verts[2][8:11].tolist() == pytest.approx([0.2, 0.6, 0.4])

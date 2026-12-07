@@ -155,8 +155,9 @@ def parse_obj_text(
     default_color: tuple[float, float, float] = (0.95, 0.76, 0.24),
     materials: dict[str, tuple[float, float, float]] | None = None,
 ) -> tuple[np.ndarray, np.ndarray]:
-    """Parse Wavefront .obj text (v, vt, vn, usemtl, f with triangles or n-gons)."""
+    """Parse Wavefront .obj text (v with optional baked RGB shade, vt, vn, usemtl, f with triangles or n-gons)."""
     positions: list[tuple[float, float, float]] = []
+    shades: list[tuple[float, float, float]] = []
     uvs: list[tuple[float, float]] = []
     normals: list[tuple[float, float, float]] = []
     verts: list[list[float]] = []
@@ -172,6 +173,7 @@ def parse_obj_text(
         tag = parts[0]
         if tag == "v" and len(parts) >= 4:
             positions.append((float(parts[1]), float(parts[2]), float(parts[3])))
+            shades.append(tuple(float(c) for c in parts[4:7]) if len(parts) >= 7 else (1.0, 1.0, 1.0))
         elif tag == "vt" and len(parts) >= 3:
             uvs.append((float(parts[1]), float(parts[2])))
         elif tag == "vn" and len(parts) >= 4:
@@ -214,7 +216,8 @@ def parse_obj_text(
                         u, v = uvs[ti]
                     else:
                         u, v = 0.0, 0.0
-                    verts.append([px, py, pz, nx, ny, nz, u, v, r, g, b])
+                    sr, sg, sb = shades[vi]
+                    verts.append([px, py, pz, nx, ny, nz, u, v, r * sr, g * sg, b * sb])
                 indices.extend([base, base + 1, base + 2])
 
     if not indices:
