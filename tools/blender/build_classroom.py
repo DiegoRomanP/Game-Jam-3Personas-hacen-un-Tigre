@@ -21,12 +21,17 @@ OUT = ROOT / "assets" / "scenes"
 TEX = ROOT / "assets" / "textures"
 TMP = Path(tempfile.mkdtemp(prefix="classroom_bake_"))
 MAX_BYTES = 1024 * 1024
-SUN_DIR = (-0.35, -0.88, -0.28)
-SUN_COLOR = (1.0, 0.95, 0.88)
-SUN_STRENGTH = 4.0
-LAMP_COLOR = (1.0, 0.97, 0.93)
+SUN_DIR = (-0.66, -0.62, -0.30)
+SUN_COLOR = (1.0, 0.82, 0.62)
+SUN_STRENGTH = 4.5
+LAMP_COLOR = (0.93, 0.97, 1.0)
 PROBE_POS = (0.0, 1.6, 0.3)
-LAMP_POWER = 500.0
+LAMP_POWER = 420.0
+ACCENTS = [
+    ((0.0, 5.2, -3.2), (0.0, -1.0, -0.35), 260.0, (1.0, 0.80, 0.56), 34.0),
+    ((-3.0, 4.9, -8.6), (0.0, -0.7, -1.0), 140.0, (1.0, 0.90, 0.76), 70.0),
+    ((2.2, 4.9, -8.6), (0.0, -0.7, -1.0), 140.0, (1.0, 0.90, 0.76), 70.0),
+]
 LAMP_Y = 5.2
 LAMP_RADIUS = 9.0
 SKY_STRENGTH = 3.0
@@ -372,7 +377,7 @@ def add_light(name, kind, energy, color, pos, direction=None, size=0.0):
         obj.rotation_euler = to_blender(direction).to_track_quat("-Z", "Y").to_euler()
     if kind == "SUN":
         light.angle = math.radians(2.0)
-    elif kind == "POINT":
+    else:
         light.shadow_soft_size = size
     bpy.context.scene.collection.objects.link(obj)
     return obj
@@ -401,6 +406,10 @@ def setup_lighting(scene):
     links.new(sky.outputs["Color"], nodes["Background"].inputs["Color"])
     sun = add_light("Sun", "SUN", SUN_STRENGTH, SUN_COLOR, (0.0, 8.0, 0.0), SUN_DIR)
     lamps = [add_light(f"Lamp{i}", "POINT", LAMP_POWER, LAMP_COLOR, (x, LAMP_Y, z), size=0.25) for i, (x, z) in enumerate(FIXTURES)]
+    for i, (pos, aim, energy, color, cone) in enumerate(ACCENTS):
+        spot = add_light(f"Accent{i}", "SPOT", energy, color, pos, aim, size=0.08)
+        spot.data.spot_size, spot.data.spot_blend = math.radians(cone), 0.45
+        lamps.append(spot)
     for sx in (-1.0, 1.0):
         for z in WINDOWS_Z:
             add_portal(sx, z)
@@ -640,6 +649,10 @@ def write_lights_json(atlas_files):
         "points": [
             {"pos": [x, LAMP_Y, z], "color": list(LAMP_COLOR), "intensity": intensity, "radius": LAMP_RADIUS}
             for x, z in FIXTURES
+        ]
+        + [
+            {"pos": list(pos), "color": list(color), "intensity": round(energy / (4.0 * math.pi**2), 5), "radius": 4.0}
+            for pos, _, energy, color, _ in ACCENTS
         ],
     }
     (OUT / "classroom_lights.json").write_text(json.dumps(data, indent=2) + "\n")
