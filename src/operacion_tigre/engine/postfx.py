@@ -133,7 +133,7 @@ uniform int u_steps;
 uniform float u_density;
 uniform float u_max_dist;
 uniform float u_g;
-uniform vec3 u_sun_color;
+uniform vec3 u_vol_color;
 uniform int u_frame;
 
 void main() {
@@ -154,7 +154,7 @@ void main() {
     float c = dot(rd, -normalize(u_sun_dir.xyz));
     float g2 = u_g * u_g;
     float phase = (1.0 - g2) / (12.566371 * pow(1.0 + g2 - 2.0 * u_g * c, 1.5));
-    vec3 inscatter = u_sun_color * phase * u_density * lit * dt;
+    vec3 inscatter = u_vol_color * phase * u_density * lit * dt;
     imageStore(u_out, p, vec4(inscatter, texelFetch(u_ao, p, 0).r));
 }
 """
@@ -393,7 +393,7 @@ class HdrPipeline:
         self.vol.set_float("u_density", self.fog_density)
         self.vol.set_float("u_max_dist", self.fog_max_dist)
         self.vol.set_float("u_g", self.fog_g)
-        self.vol.set_vec3("u_sun_color", *self.sun_color)
+        self.vol.set_vec3("u_vol_color", *self.sun_color)
         self.vol.set_int("u_frame", int(time * 60.0))
         glBindTextureUnit(SHADOW_UNIT, shadow_depth_tex)
         glBindTextureUnit(AO_UNIT, self.ao_tex)
