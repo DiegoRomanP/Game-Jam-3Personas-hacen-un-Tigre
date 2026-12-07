@@ -1,0 +1,109 @@
+{
+  "rgbm_range": 8.0,
+  "lightmaps": [
+    "classroom_lightmap_0.png",
+    "classroom_lightmap_1.png",
+    "classroom_lightmap_2.png",
+    "classroom_lightmap_3.png",
+    "classroom_lightmap_4.png",
+    "classroom_lightmap_5.png"
+  ],
+  "sun": {
+    "sun_dir": [
+      -0.35,
+      -0.88,
+      -0.28
+    ],
+    "sun_color": [
+      1.27324,
+      1.20958,
+      1.12045
+    ]
+  },
+  "points": [
+    {
+      "pos": [
+        -4.4,
+        5.2,
+        -5.0
+      ],
+      "color": [
+        1.0,
+        0.97,
+        0.93
+      ],
+      "intensity": 12.66515,
+      "radius": 9.0
+    },
+    {
+      "pos": [
+        -4.4,
+        5.2,
+        0.0
+      ],
+      "color": [
+        1.0,
+        0.97,
+        0.93
+      ],
+      "intensity": 12.66515,
+      "radius": 9.0
+    },
+    {
+      "pos": [
+        -4.4,
+        5.2,
+        5.0
+      ],
+      "color": [
+        1.0,
+        0.97,
+        0.93
+      ],
+      "intensity": 12.66515,
+      "radius": 9.0
+    },
+    {
+      "pos": [
+        4.4,
+        5.2,
+        -5.0
+      ],
+      "color": [
+        1.0,
+        0.97,
+        0.93
+      ],
+      "intensity": 12.66515,
+      "radius": 9.0
+    },
+    {
+      "pos": [
+        4.4,
+        5.2,
+        0.0
+      ],
+      "color": [
+        1.0,
+        0.97,
+        0.93
+      ],
+      "intensity": 12.66515,
+      "radius": 9.0
+    },
+    {
+      "pos": [
+        4.4,
+        5.2,
+        5.0
+      ],
+      "color": [
+        1.0,
+        0.97,
+        0.93
+      ],
+      "intensity": 12.66515,
+      "radius": 9.0
+    }
+  ]
+}
