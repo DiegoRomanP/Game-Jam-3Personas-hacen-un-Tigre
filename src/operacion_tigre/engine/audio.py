@@ -1,4 +1,4 @@
-"""Procedural 8-bit chiptune & SFX synthesizer using numpy + pygame.mixer.
+"""Procedural retro SFX and soft electric-piano BGM loops using numpy + pygame.mixer.
 
 Works 100% offline without external copyrighted audio files, and degrades
 gracefully if no sound device is present (e.g., headless CI or muted laptops).
@@ -8,6 +8,58 @@ from __future__ import annotations
 
 import numpy as np
 import pygame
+
+Chord = tuple[int, ...]
+
+BGM_SPECS: dict[str, tuple[float, float, tuple[Chord, ...], tuple[int, ...]]] = {
+    "campus": (293.66, 0.18, ((0, 4, 7, 11), (-3, 0, 4, 7), (-7, -3, 0, 4), (-5, -1, 2, 5)), (0, 2, 4, 3, 1, 3, 2, 4)),
+    "pokemon": (349.23, 0.11, ((0, 4, 7, 11), (5, 9, 12, 16), (2, 5, 9, 12), (7, 11, 14, 17)), (0, 1, 2, 3, 4, 3, 2, 1, 0, 2, 1, 3, 2, 4, 3, 1)),
+    "unibot": (233.08, 0.12, ((0, 4, 7, 11), (2, 6, 9, 14), (-3, 0, 4, 7), (-5, 0, 2, 7)), (0, 2, 1, 3, 2, 4, 3, 5, 4, 2, 3, 1)),
+    "duel": (277.18, 0.10, ((0, 3, 7, 10), (-4, 0, 3, 7), (3, 7, 10, 14), (-2, 2, 5, 9)), (0, 1, 2, 3, 2, 1, 2, 4, 0, 2, 1, 3, 4, 3, 2, 1)),
+}
+
+
+def _voice(freq: float, dur: float, sample_rate: int, decay: float, bright: float) -> np.ndarray:
+    t = np.arange(int(sample_rate * dur)) / sample_rate
+    w = 2.0 * np.pi * freq * t
+    tone = np.sin(w) + bright * np.sin(2.0 * w) + 0.5 * bright * bright * np.sin(3.0 * w)
+    env = np.minimum(1.0, t / 0.012) * np.exp(-decay * t)
+    fade = np.clip((dur - t) / 0.02, 0.0, 1.0)
+    return (tone * env * fade).astype(np.float32)
+
+
+def _place(buf: np.ndarray, start: int, sig: np.ndarray, gain: float) -> None:
+    idx = (start + np.arange(sig.size)) % buf.size
+    np.add.at(buf, idx, sig * gain)
+
+
+def compose_loop(
+    root_hz: float,
+    step: float,
+    progression: tuple[Chord, ...],
+    pattern: tuple[int, ...],
+    sample_rate: int = 22050,
+) -> np.ndarray:
+    steps = len(progression) * len(pattern)
+    step_n = int(sample_rate * step)
+    buf = np.zeros(step_n * steps, dtype=np.float32)
+    rng = np.random.default_rng(7)
+    hat = (rng.uniform(-1.0, 1.0, step_n // 3) * np.exp(-np.linspace(0.0, 9.0, step_n // 3))).astype(np.float32)
+    for ci, chord in enumerate(progression):
+        bar = ci * len(pattern) * step_n
+        bass = root_hz / 2.0 * 2.0 ** (chord[0] / 12.0)
+        _place(buf, bar, _voice(bass, step * len(pattern), sample_rate, 0.9, 0.15), 0.55)
+        for tone in chord[1:]:
+            pad = root_hz * 2.0 ** (tone / 12.0)
+            _place(buf, bar, _voice(pad, step * len(pattern), sample_rate, 0.6, 0.05), 0.10)
+        for si, deg in enumerate(pattern):
+            semis = chord[deg % len(chord)] + 12 * (deg // len(chord)) + 12
+            note = root_hz * 2.0 ** (semis / 12.0)
+            accent = 0.32 if si % 4 == 0 else 0.22
+            _place(buf, bar + si * step_n, _voice(note, step * 3.0, sample_rate, 3.2, 0.25), accent)
+            if si % 2 == 1:
+                _place(buf, bar + si * step_n, hat, 0.035)
+    return buf / max(1e-6, float(np.abs(buf).max()))
 
 
 class RetroAudio:
@@ -98,28 +150,9 @@ class RetroAudio:
             0.30,
         )
 
-        # Short upbeat loops for each scene
-        campus_mel = self._seq(
-            [(392, 0.18), (440, 0.18), (523, 0.18), (440, 0.18), (392, 0.18), (330, 0.18), (349, 0.18), (392, 0.18)],
-            "triangle",
-        )
-        poke_mel = self._seq(
-            [(659, 0.11), (622, 0.11), (659, 0.11), (494, 0.11), (587, 0.11), (523, 0.11), (440, 0.22), (0, 0.11)],
-            "square",
-        )
-        unibot_mel = self._seq(
-            [(440, 0.12), (523, 0.12), (659, 0.12), (523, 0.12), (392, 0.12), (494, 0.12), (587, 0.12), (494, 0.12)],
-            "triangle",
-        )
-        duel_mel = self._seq(
-            [(330, 0.10), (330, 0.10), (392, 0.10), (440, 0.15), (392, 0.10), (330, 0.10), (294, 0.15), (330, 0.15)],
-            "square",
-        )
         self._bgm_tracks = {
-            "campus": self._to_sound(campus_mel, 0.10),
-            "pokemon": self._to_sound(poke_mel, 0.11),
-            "unibot": self._to_sound(unibot_mel, 0.10),
-            "duel": self._to_sound(duel_mel, 0.12),
+            name: self._to_sound(compose_loop(*spec, sample_rate=self.SAMPLE_RATE), 0.16)
+            for name, spec in BGM_SPECS.items()
         }
 
     _SFX_ALIASES: dict[str, str] = {
