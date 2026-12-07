@@ -66,7 +66,7 @@ class BakedScene:
             self.lightmaps[int(mat.extras.get("lightmap_atlas", 0))],
             self._maps(pbr_set, textures_dir) if pbr_set else None,
             self.toon_tints.get(pbr_set, (1.0, 1.0, 1.0)),
-            not translucent,
+            bool(prim.extras.get("casts_shadow", 1)) and not translucent,
             emissive,
         )
 

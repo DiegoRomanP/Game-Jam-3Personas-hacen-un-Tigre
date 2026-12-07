@@ -667,7 +667,7 @@ def main():
     looks = make_materials()
     shell = build_object("ClassroomShell", shell_parts())
     static = build_object("ClassroomStatic", static_parts())
-    shell["casts_shadow"] = 0
+    shell["casts_shadow"] = 1
     static["casts_shadow"] = 1
     objs = [static, shell]
     world, lights = setup_lighting(scene)
