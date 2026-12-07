@@ -141,13 +141,13 @@ def _create_classroom_floor_texture() -> int:
 class Campus3DScene:
     """Walkable 3D UNI Classroom hub filled with desks, laptops, and animated student NPCs."""
 
-    def __init__(self, width: int, height: int, assets_root: Path | None = None) -> None:
+    def __init__(self, width: int, height: int, assets_root: Path | None = None, quality: str = "high") -> None:
         self.width = width
         self.height = height
         self.shader = ShaderProgram(TOON_3D_VERT, TOON_3D_FRAG)
         self.frame = FrameUniforms()
         self.shadow = ShadowMap()
-        self.hdr = HdrPipeline(width, height)
+        self.hdr = HdrPipeline(width, height, quality=quality)
         self.particles = GpuParticles()
         probe = (assets_root or Path("assets")) / "scenes" / "classroom_probe.png"
         self.env = EnvironmentLighting(probe) if probe.exists() else None
@@ -594,7 +594,7 @@ class Campus3DScene:
         self.particles.update(dt, self.time_sec, mode, emitter)
         self.particles.draw()
 
-        self.hdr.end()
+        self.hdr.end(self.shadow.depth_tex, self.time_sec)
 
     def _draw_scene(self, game_state: GameState) -> None:
         # Textured classroom tile floor
