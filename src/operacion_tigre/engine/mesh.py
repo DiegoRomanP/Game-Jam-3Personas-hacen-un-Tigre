@@ -14,6 +14,7 @@ import numpy as np
 
 STRIDE_FLOATS = 11
 STRIDE_BYTES = STRIDE_FLOATS * 4
+EXT_STRIDE_FLOATS = 17
 
 
 def _normalize(v: np.ndarray) -> np.ndarray:
@@ -356,9 +357,14 @@ class GLMesh:
         glNamedBufferStorage(self.vbo, vertices.nbytes, vertices, 0)
         glNamedBufferStorage(self.ebo, indices.nbytes, indices, 0)
 
-        glVertexArrayVertexBuffer(self.vao, 0, self.vbo, 0, STRIDE_BYTES)
+        layout = [(3, 0), (3, 12), (2, 24), (3, 32)]
+        if vertices.shape[1] == EXT_STRIDE_FLOATS:
+            layout += [(4, 44), (2, 60)]
+        elif vertices.shape[1] != STRIDE_FLOATS:
+            raise ValueError(f"Unsupported vertex width {vertices.shape[1]}.")
+        glVertexArrayVertexBuffer(self.vao, 0, self.vbo, 0, vertices.shape[1] * 4)
         glVertexArrayElementBuffer(self.vao, self.ebo)
-        for location, (size, offset) in enumerate(((3, 0), (3, 12), (2, 24), (3, 32))):
+        for location, (size, offset) in enumerate(layout):
             glEnableVertexArrayAttrib(self.vao, location)
             glVertexArrayAttribFormat(self.vao, location, size, GL_FLOAT, GL_FALSE, offset)
             glVertexArrayAttribBinding(self.vao, location, 0)
