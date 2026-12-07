@@ -109,7 +109,7 @@ def _install_debug_output() -> tuple[GLDEBUGPROC, list[str]]:
 class OperacionTigreApp:
     """Top-level game controller coordinating 3D Campus, 2D Acts, shaders, and audio."""
 
-    def __init__(self, width: int = WINDOW_WIDTH, height: int = WINDOW_HEIGHT) -> None:
+    def __init__(self, width: int = WINDOW_WIDTH, height: int = WINDOW_HEIGHT, quality: str = "high") -> None:
         self.width = width
         self.height = height
         self.screen = _init_opengl_window(width, height)
@@ -118,7 +118,7 @@ class OperacionTigreApp:
         self.audio = RetroAudio()
         self.game_state = GameState()
 
-        self.campus = Campus3DScene(width, height, assets_root=_find_assets_root())
+        self.campus = Campus3DScene(width, height, assets_root=_find_assets_root(), quality=quality)
         self.overlay = Overlay2D(width, height)
         self.hud = HudAndScreens(width, height)
         self.surface_2d = self.overlay.surface
@@ -201,6 +201,10 @@ class OperacionTigreApp:
 
             if event.type == pygame.KEYDOWN and event.key == pygame.K_m:
                 self.audio.toggle_mute()
+                continue
+
+            if event.type == pygame.KEYDOWN and event.key == pygame.K_t:
+                self.campus.toggle_shading()
                 continue
 
             # Title screen
@@ -372,6 +376,15 @@ class OperacionTigreApp:
                     return 1
             print(f"[SMOKE OK] {name}")
 
+        for _ in range(2):
+            self.campus.toggle_shading()
+            for _ in range(4):
+                self.campus.render(self.game_state)
+            if glGetError() != GL_NO_ERROR or self.gl_debug_errors:
+                print(f"[SMOKE FAIL] shading mode {self.campus.shading_mode}", file=sys.stderr)
+                return 1
+            print(f"[SMOKE OK] SHADING_MODE {self.campus.shading_mode}")
+
         frames = 120
         hdr = self.campus.hdr
         initial_quality = hdr.quality
@@ -423,9 +436,10 @@ def main(argv: list[str] | None = None) -> int:
         action="store_true",
         help="Render all 3D and 2D stages in OpenGL 4.6 Core and exit with GL error check.",
     )
+    parser.add_argument("--quality", choices=("high", "low"), default="high")
     args = parser.parse_args(argv)
 
-    app = OperacionTigreApp()
+    app = OperacionTigreApp(quality=args.quality)
     if args.smoke_test:
         try:
             return app.run_smoke_test()
