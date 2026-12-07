@@ -186,9 +186,9 @@ class OperacionTigreApp:
         if won:
             self.game_state.complete_tiger(idx)
             if idx == 0:
-                self._show_toast("¡TIGRE 1/3 LISTO! Ahora corre a la PC del Lab (UNIBOT) →")
+                self._show_toast("¡TIGRE 1/3! +25 HP. El rumor se enfría: corre a la PC (UNIBOT) →")
             elif idx == 1:
-                self._show_toast("¡TIGRE 2/3 LISTO! Sube al Estrado donde EL DELEGADO ↑")
+                self._show_toast("¡TIGRE 2/3! +25 HP. Sube al Estrado antes de que el rumor muera ↑")
             elif idx == 2:
                 self._show_toast("¡TRES PERSONAS HACEN UN TIGRE! ¡EXAMEN CANCELADO!")
                 self._start_transition(TRANS_ANIME_FLASH, 0.70)
@@ -277,6 +277,8 @@ class OperacionTigreApp:
 
         if self.game_state.status == GameStatus.PLAYING:
             self.game_state.tick(dt)
+            if self.active_act is None:
+                self.game_state.cool_rumor(dt)
             if self.game_state.status == GameStatus.DEFEAT:
                 self.active_act = None
                 self.active_act_index = None

@@ -1,4 +1,4 @@
-"""Act 1: Game Boy Pokémon-style 2D turn-based battle vs. Wild KEIKO.
+"""Act 1: Game Boy Pokémon-style 2D turn-based battle vs. President KEIKO.
 
 Features:
 - Authentic 4-shade DMG pixel-art sprites for Wild KEIKO and Cachimbo UNI
@@ -90,10 +90,13 @@ MOVES: tuple[BattleMove, ...] = (
 )
 
 KEIKO_ATTACKS: tuple[tuple[str, int], ...] = (
-    ("¡COMUNICADO OFICIAL!", 22),
-    ("¡REVISIÓN DE ASISTENCIA!", 25),
-    ("¡RECONTEO DE ACTAS (SUPER)!", 38),
+    ("¡COMUNICADO OFICIAL!", 15),
+    ("¡REVISIÓN DE ASISTENCIA!", 18),
+    ("¡RECONTEO DE ACTAS (SUPER)!", 30),
 )
+SUPER_ATTACK = 2
+ENRAGE_BONUS = 4
+ENRAGE_HEAL = 20
 
 
 class PokemonBattleLogic:
@@ -101,8 +104,10 @@ class PokemonBattleLogic:
 
     def __init__(self, game_state: GameState) -> None:
         self.game_state = game_state
-        self.enemy_max_hp = 120
-        self.enemy_hp = 120
+        self.enemy_max_hp = 150
+        self.enemy_hp = 150
+        self.enraged = False
+        self._attack_queue: list[int] = []
         self.domain_cooldown = 0
         self.heal_uses = 0
         self.max_heal_uses = 2
@@ -112,11 +117,22 @@ class PokemonBattleLogic:
         self.finished = False
         self.won = False
         self.log_line_1 = "¡CUIDADO! ¡ESTABA DETRÁS DE TI!"
-        self.log_line_2 = "¡Un KEIKO salvaje apareció para desmentir el feriado!"
+        self.log_line_2 = "¡LA PRESIDENTA KEIKO apareció para desmentir el feriado!"
+
+    def _peek_attack(self) -> int:
+        if not self._attack_queue:
+            order = list(range(len(KEIKO_ATTACKS)))
+            self.game_state.rng.shuffle(order)
+            self._attack_queue = order
+        return self._attack_queue[0]
 
     @property
     def next_enemy_is_super(self) -> bool:
-        return (self.turn_count % len(KEIKO_ATTACKS)) == 2
+        return self._peek_attack() == SUPER_ATTACK
+
+    @property
+    def next_attack_name(self) -> str:
+        return KEIKO_ATTACKS[self._peek_attack()][0]
 
     def player_choose_move(self, move_index: int, *, auto_counter: bool = True) -> dict:
         if self.finished or self.enemy_pending_attack:
@@ -155,6 +171,11 @@ class PokemonBattleLogic:
                 self.log_line_1 = f"¡Usaste {move.name}! (-{damage_to_enemy} HP y debilitas a KEIKO)"
             else:
                 self.log_line_1 = f"¡Usaste {move.name}! (-{damage_to_enemy} HP a KEIKO)"
+
+        if not self.enraged and 0 < self.enemy_hp <= self.enemy_max_hp // 2:
+            self.enraged = True
+            self.enemy_hp += ENRAGE_HEAL
+            self.log_line_1 = f"¡INDULTO PRESIDENCIAL! KEIKO recupera {ENRAGE_HEAL} HP y se enfurece."
 
         if self.enemy_hp <= 0:
             self.finished = True
@@ -195,7 +216,9 @@ class PokemonBattleLogic:
             return {"damage_to_player": 0, "attack_name": ""}
 
         self.enemy_pending_attack = False
-        atk_name, base_dmg = KEIKO_ATTACKS[self.turn_count % len(KEIKO_ATTACKS)]
+        atk_name, base_dmg = KEIKO_ATTACKS[self._peek_attack()]
+        self._attack_queue.pop(0)
+        base_dmg += ENRAGE_BONUS if self.enraged else 0
         dmg_player = max(8, base_dmg // 2) if self.enemy_weakened else base_dmg
         weakened_tag = " (¡debilitado!)" if self.enemy_weakened else ""
         self.enemy_weakened = False
@@ -208,7 +231,7 @@ class PokemonBattleLogic:
             self.log_line_1 = f"¡KEIKO usó {atk_name} (-{dmg_player} HP)!"
             self.log_line_2 = "¡Tu Chamuyo HP cayó a 0! ¡KEIKO desmintió tu feriado!"
         else:
-            next_warn = " ¡CUIDADO: prepara SUPER ATAQUE!" if self.next_enemy_is_super else ""
+            next_warn = " ¡CUIDADO: viene SUPER ATAQUE!" if self.next_enemy_is_super else f" Próximo: {self.next_attack_name}"
             self.log_line_2 = f"KEIKO contraatacó: {atk_name} (-{dmg_player} HP{weakened_tag}).{next_warn}"
 
         return {"damage_to_player": dmg_player, "attack_name": atk_name}

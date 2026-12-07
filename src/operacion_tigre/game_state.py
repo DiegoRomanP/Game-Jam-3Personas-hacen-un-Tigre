@@ -6,11 +6,14 @@ rumor within 5:00 minutes without letting Chamuyo HP reach 0.
 
 from __future__ import annotations
 
+import random
 from dataclasses import dataclass, field
 from enum import Enum
 
 MAX_DURATION_SECONDS: float = 300.0
 MAX_HP: int = 100
+HUB_COOLING_PER_SECOND: float = 0.4
+TIGER_REWARD_HP: int = 25
 TIGER_LABELS: tuple[str, str, str] = (
     "Rumor Oficial (Keiko)",
     "Foto Viral (UNIBOT)",
@@ -22,6 +25,16 @@ OBJECTIVE_HINTS: tuple[str, str, str, str] = (
     "3/3: Sube al Estrado (!) y convence al Delegado",
     "¡TRES PERSONAS HACEN UN TIGRE! EXAMEN CANCELADO",
 )
+
+
+def shuffled_round(spec: dict, rng: random.Random) -> dict:
+    order = list(range(len(spec["options"])))
+    rng.shuffle(order)
+    return {
+        **spec,
+        "options": tuple(spec["options"][i] for i in order),
+        "correct_index": order.index(spec["correct_index"]),
+    }
 
 
 class GameStatus(str, Enum):
@@ -44,6 +57,8 @@ class GameState:
     status: GameStatus = GameStatus.TITLE
     defeat_reason: DefeatReason | None = None
     elapsed_time: float = 0.0
+    rng: random.Random = field(default_factory=random.Random, repr=False)
+    _cooling: float = field(default=0.0, repr=False)
 
     @property
     def tigers_collected(self) -> int:
@@ -72,6 +87,7 @@ class GameState:
         self.tigers = [False, False, False]
         self.defeat_reason = None
         self.elapsed_time = 0.0
+        self._cooling = 0.0
         self.status = GameStatus.PLAYING if start_immediately else GameStatus.TITLE
 
     def tick(self, dt: float) -> None:
@@ -82,6 +98,15 @@ class GameState:
         if self.time_remaining <= 0.0:
             self.status = GameStatus.DEFEAT
             self.defeat_reason = DefeatReason.TIMEOUT
+
+    def cool_rumor(self, dt: float) -> None:
+        if self.status != GameStatus.PLAYING or dt <= 0.0:
+            return
+        self._cooling += HUB_COOLING_PER_SECOND * dt
+        whole = int(self._cooling)
+        if whole:
+            self._cooling -= whole
+            self.apply_damage(whole)
 
     def apply_damage(self, amount: int) -> None:
         if self.status != GameStatus.PLAYING or amount <= 0:
@@ -102,6 +127,7 @@ class GameState:
         if self.status != GameStatus.PLAYING:
             return
         self.tigers[index] = True
+        self.heal(TIGER_REWARD_HP)
         if all(self.tigers):
             self.status = GameStatus.VICTORY
             self.defeat_reason = None

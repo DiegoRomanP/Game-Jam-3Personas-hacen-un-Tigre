@@ -106,3 +106,15 @@ def test_reset_restores_fresh_playing_state():
     assert state.chamuyo_hp == MAX_HP
     assert state.tigers == [False, False, False]
     assert state.defeat_reason is None
+
+
+def test_hub_cooling_drains_hp_and_tigers_restore_it():
+    from operacion_tigre.game_state import HUB_COOLING_PER_SECOND, TIGER_REWARD_HP
+
+    gs = GameState()
+    gs.start_game()
+    gs.cool_rumor(10.0)
+    assert gs.chamuyo_hp == MAX_HP - int(10.0 * HUB_COOLING_PER_SECOND)
+    hp = gs.chamuyo_hp
+    gs.complete_tiger(0)
+    assert gs.chamuyo_hp == min(MAX_HP, hp + TIGER_REWARD_HP)

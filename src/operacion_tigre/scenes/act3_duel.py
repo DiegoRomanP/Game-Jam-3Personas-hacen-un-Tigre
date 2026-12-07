@@ -14,14 +14,14 @@ import math
 import pygame
 
 from operacion_tigre.engine.audio import RetroAudio
-from operacion_tigre.game_state import MAX_HP, GameState, GameStatus
+from operacion_tigre.game_state import MAX_HP, GameState, GameStatus, shuffled_round
 from operacion_tigre.scenes.ui_text import draw_wrapped_text, render_fitted_text
 
 
 class DelegateDuelLogic:
     """Deterministic 3-round ¡PROTESTO! duel state machine."""
 
-    OBJECTION_TIME = 18.0
+    OBJECTION_TIME = 11.0
 
     OBJECTIONS: tuple[dict, ...] = (
         {
@@ -59,6 +59,7 @@ class DelegateDuelLogic:
     def __init__(self, game_state: GameState) -> None:
         self.game_state = game_state
         self.step = 0
+        self.rounds = [shuffled_round(spec, game_state.rng) for spec in self.OBJECTIONS]
         self.timer = self.OBJECTION_TIME
         self.finished = False
         self.won = False
@@ -68,7 +69,7 @@ class DelegateDuelLogic:
     def present_evidence(self, option_index: int) -> dict:
         if self.finished:
             return {"correct": False}
-        round_data = self.OBJECTIONS[self.step]
+        round_data = self.rounds[self.step]
         if option_index == round_data["correct_index"]:
             self.banner_text = round_data["counter_line"]
             self.banner_color = (255, 236, 68)
@@ -79,8 +80,8 @@ class DelegateDuelLogic:
                 self.won = True
             return {"correct": True, "finished": self.finished}
 
-        self.game_state.apply_damage(18)
-        self.banner_text = "¡FALLASTE! El Delegado se ríe de tu excusa (-18 HP Chamuyo)."
+        self.game_state.apply_damage(20)
+        self.banner_text = "¡FALLASTE! El Delegado se ríe de tu excusa (-20 HP Chamuyo)."
         self.banner_color = (255, 92, 92)
         if self.game_state.status == GameStatus.DEFEAT:
             self.finished = True
@@ -358,7 +359,7 @@ class Act3DuelScene:
         claim_text = (
             "«¡IMPOSIBLE! ¡Si los tres decimos que el tigre está afuera... ¡SE CANCELA EL EXAMEN FINAL!!»"
             if self.logic.won
-            else self.logic.OBJECTIONS[min(self.logic.step, len(self.logic.OBJECTIONS) - 1)]["claim"]
+            else self.logic.rounds[min(self.logic.step, len(self.logic.rounds) - 1)]["claim"]
         )
         claim_rect = pygame.Rect(speech_rect.x + 18, speech_rect.y + 30, speech_rect.w - 36, 48)
         draw_wrapped_text(surf, claim_text, "sans", 21, (255, 255, 255), claim_rect, min_size=15)
@@ -371,7 +372,7 @@ class Act3DuelScene:
         # 3 Evidence Cards (auto-fitted!)
         self.option_rects = []
         if not self.logic.finished:
-            cur = self.logic.OBJECTIONS[self.logic.step]
+            cur = self.logic.rounds[self.logic.step]
             for i, opt in enumerate(cur["options"]):
                 orect = pygame.Rect(46, 466 + i * 78, self.width - 92, 68)
                 self.option_rects.append(orect)

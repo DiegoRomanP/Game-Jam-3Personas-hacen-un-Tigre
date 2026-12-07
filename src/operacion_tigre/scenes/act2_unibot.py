@@ -15,7 +15,7 @@ from dataclasses import dataclass
 import pygame
 
 from operacion_tigre.engine.audio import RetroAudio
-from operacion_tigre.game_state import MAX_HP, GameState, GameStatus
+from operacion_tigre.game_state import shuffled_round, MAX_HP, GameState, GameStatus
 from operacion_tigre.scenes.ui_text import draw_wrapped_text, render_fitted_text
 
 
@@ -25,6 +25,7 @@ class Drone:
     y: float  # normalized 0.0 .. 1.0 (top to bottom)
     speed: float
     label: str
+    hp: int = 1
 
 
 @dataclass
@@ -73,6 +74,7 @@ class UnibotLogic:
         self.game_state = game_state
         self.phase = "PROMPT"  # "PROMPT" -> "RENDER" -> done
         self.prompt_step = 0
+        self.rounds = [shuffled_round(spec, game_state.rng) for spec in self.PROMPTS]
         self.progress = 0.0  # 0 .. 100
         self.turret_x = 0.5
         self.drones: list[Drone] = []
@@ -89,7 +91,7 @@ class UnibotLogic:
     def choose_prompt_option(self, index: int) -> dict:
         if self.phase != "PROMPT" or self.finished:
             return {"correct": False}
-        spec = self.PROMPTS[self.prompt_step]
+        spec = self.rounds[self.prompt_step]
         if index == spec["correct_index"]:
             self.prompt_step += 1
             if self.prompt_step >= len(self.PROMPTS):
@@ -99,8 +101,8 @@ class UnibotLogic:
                 self.status_msg = "¡Buenazo! Siguiente parámetro del prompt viral..."
             return {"correct": True}
 
-        self.game_state.apply_damage(15)
-        self.status_msg = "¡Eso no convence a nadie! (-15 HP Chamuyo). Intenta de nuevo."
+        self.game_state.apply_damage(20)
+        self.status_msg = "¡Eso no convence a nadie! (-20 HP Chamuyo). Intenta de nuevo."
         if self.game_state.status == GameStatus.DEFEAT:
             self.finished = True
             self.won = False
@@ -112,23 +114,25 @@ class UnibotLogic:
         if self.finished or self.phase != "RENDER":
             return
 
-        self.turret_x = max(0.08, min(0.92, self.turret_x + move_dir * 0.88 * dt))
+        self.turret_x = max(0.08, min(0.92, self.turret_x + move_dir * 0.75 * dt))
 
         self.fire_cooldown = max(0.0, self.fire_cooldown - dt)
         if fire and self.fire_cooldown <= 0.0:
             self.bullets.append(Bullet(x=self.turret_x, y=0.84))
             self.fire_cooldown = 0.17
 
-        self.progress = min(100.0, self.progress + 7.8 * dt)
+        self.progress = min(100.0, self.progress + 3.6 * dt)
 
         self.spawn_timer -= dt
         if self.spawn_timer <= 0.0:
-            lanes = (0.50, 0.22, 0.78, 0.36, 0.64)
-            lx = lanes[self.spawn_seq % len(lanes)]
-            lbl = self.DRONE_LABELS[self.spawn_seq % len(self.DRONE_LABELS)]
-            self.drones.append(Drone(x=lx, y=0.06, speed=0.25 + (self.spawn_seq % 3) * 0.03, label=lbl))
+            rng = self.game_state.rng
+            heat = self.progress / 100.0
+            lbl = self.DRONE_LABELS[rng.randrange(len(self.DRONE_LABELS))]
+            armored = heat > 0.35 and rng.random() < 0.3
+            speed = 0.30 + 0.30 * heat + rng.uniform(0.0, 0.08)
+            self.drones.append(Drone(x=rng.uniform(0.12, 0.88), y=0.06, speed=speed, label=lbl, hp=2 if armored else 1))
             self.spawn_seq += 1
-            self.spawn_timer = 1.18
+            self.spawn_timer = max(0.42, 1.0 - 0.6 * heat)
 
         for b in self.bullets:
             b.y -= b.speed * dt
@@ -139,19 +143,23 @@ class UnibotLogic:
             d.y += d.speed * dt
             hit_bullet = None
             for b in self.bullets:
-                if abs(b.x - d.x) < 0.095 and abs(b.y - d.y) < 0.085:
+                if abs(b.x - d.x) < 0.07 and abs(b.y - d.y) < 0.085:
                     hit_bullet = b
                     break
             if hit_bullet is not None:
                 self.bullets.remove(hit_bullet)
-                self.progress = min(100.0, self.progress + 4.5)
+                d.hp -= 1
+                if d.hp > 0:
+                    remaining_drones.append(d)
+                    continue
+                self.progress = min(100.0, self.progress + 2.0)
                 self.last_kill_pos = (d.x, d.y)
                 continue
 
             if d.y >= 0.86:
-                self.game_state.apply_damage(12)
+                self.game_state.apply_damage(9)
                 self.last_hit_flag = True
-                self.status_msg = "¡Un verificador Anti-Fake filtró el render! (-12 HP)"
+                self.status_msg = "¡Un verificador Anti-Fake filtró el render! (-9 HP)"
                 if self.game_state.status == GameStatus.DEFEAT:
                     self.finished = True
                     self.won = False
@@ -447,7 +455,7 @@ class Act2UnibotScene:
         pygame.draw.rect(surf, (46, 202, 242), left_rect, 3)
 
         if self.logic.phase == "PROMPT":
-            spec = self.logic.PROMPTS[self.logic.prompt_step]
+            spec = self.logic.rounds[self.logic.prompt_step]
             q_rect = pygame.Rect(left_rect.x + 18, left_rect.y + 18, left_rect.w - 36, 62)
             draw_wrapped_text(surf, spec["question"], "sans", 22, (138, 245, 255), q_rect, min_size=16)
 
@@ -507,8 +515,8 @@ class Act2UnibotScene:
                 dx = int(left_rect.x + 20 + d.x * (left_rect.w - 40))
                 dy = int(left_rect.y + 44 + d.y * (left_rect.h - 70))
                 drect = pygame.Rect(dx - 50, dy - 19, 100, 38)
-                pygame.draw.rect(surf, (218, 42, 58), drect, border_radius=8)
-                pygame.draw.rect(surf, (255, 214, 214), drect, 2, border_radius=8)
+                pygame.draw.rect(surf, (120, 40, 160) if d.hp > 1 else (218, 42, 58), drect, border_radius=8)
+                pygame.draw.rect(surf, (255, 214, 214), drect, 4 if d.hp > 1 else 2, border_radius=8)
                 lbl = render_fitted_text(d.label, "monospace", 15, (255, 255, 255), drect.w - 12)
                 surf.blit(lbl, (drect.centerx - lbl.get_width() // 2, drect.centery - lbl.get_height() // 2))
 
