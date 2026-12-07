@@ -51,6 +51,8 @@ layout(std140, binding = 0) uniform Frame {
     vec4 u_point_pos;
     vec4 u_point_color;
     vec4 u_fog;
+    vec4 u_sun_color;
+    vec4 u_sh[9];
 };
 """
 
@@ -71,16 +73,21 @@ def pack_frame_block(
     point_color: tuple[float, float, float],
     fog_color: tuple[float, float, float],
     fog_density: float,
+    sun_color: tuple[float, float, float] = (1.0, 1.0, 1.0),
+    sh9: np.ndarray | None = None,
 ) -> np.ndarray:
     mats = [np.asarray(m, dtype=np.float32).T.ravel() for m in (view, proj, light_vp)]
-    vecs = [(*v, 0.0) for v in (cam_pos, sun_dir, point_pos, point_color)] + [(*fog_color, fog_density)]
-    return np.concatenate([*mats, np.asarray(vecs, dtype=np.float32).ravel()])
+    vecs = [(*v, 0.0) for v in (cam_pos, sun_dir, point_pos, point_color)] + [(*fog_color, fog_density), (*sun_color, 0.0)]
+    sh = np.zeros((9, 4), dtype=np.float32)
+    if sh9 is not None:
+        sh[:, :3] = sh9
+    return np.concatenate([*mats, np.asarray(vecs, dtype=np.float32).ravel(), sh.ravel()])
 
 
 class FrameUniforms:
     """std140 uniform buffer shared by every 3D program at binding FRAME_BINDING."""
 
-    SIZE = 3 * 64 + 5 * 16
+    SIZE = 3 * 64 + 6 * 16 + 9 * 16
 
     def __init__(self) -> None:
         self.ubo = gl_create(glCreateBuffers)
@@ -102,6 +109,8 @@ layout(location = 0) in vec3 a_pos;
 layout(location = 1) in vec3 a_normal;
 layout(location = 2) in vec2 a_uv;
 layout(location = 3) in vec3 a_color;
+layout(location = 4) in vec4 a_tangent;
+layout(location = 5) in vec2 a_uv1;
 """ + FRAME_BLOCK + """
 uniform mat4 u_model;
 uniform mat3 u_normal_mat;
@@ -111,6 +120,8 @@ out vec3 v_normal;
 out vec2 v_uv;
 out vec3 v_color;
 out vec4 v_light_pos;
+out vec4 v_tangent;
+out vec2 v_uv1;
 
 void main() {
     vec4 world_pos = u_model * vec4(a_pos, 1.0);
@@ -119,6 +130,8 @@ void main() {
     v_uv = a_uv;
     v_color = a_color;
     v_light_pos = u_light_vp * world_pos;
+    v_tangent = vec4(mat3(u_model) * a_tangent.xyz, a_tangent.w);
+    v_uv1 = a_uv1;
     gl_Position = u_proj * u_view * world_pos;
 }
 """
@@ -141,28 +154,180 @@ in vec3 v_normal;
 in vec2 v_uv;
 in vec3 v_color;
 in vec4 v_light_pos;
+in vec4 v_tangent;
+in vec2 v_uv1;
 """ + FRAME_BLOCK + """
 uniform vec3 u_tint;
 uniform float u_emissive;
 uniform int u_use_tex;
+uniform int u_shading_mode;
+uniform int u_use_pbr_maps;
+uniform int u_use_lightmap;
+uniform int u_use_env;
+uniform float u_roughness;
+uniform float u_metallic;
 layout(binding = 0) uniform sampler2D u_tex;
 layout(binding = 1) uniform sampler2DShadow u_shadow_map;
+layout(binding = 2) uniform sampler2D u_albedo_map;
+layout(binding = 3) uniform sampler2D u_normal_map;
+layout(binding = 4) uniform sampler2D u_arm_map;
+layout(binding = 5) uniform sampler2D u_lightmap;
+layout(binding = 6) uniform samplerCube u_prefiltered;
+layout(binding = 7) uniform sampler2D u_brdf_lut;
+layout(binding = 8) uniform sampler2D u_shadow_depth;
+
+struct PointLight {
+    vec4 pos_radius;
+    vec4 color_intensity;
+};
+
+layout(std430, binding = 2) readonly buffer PointLights {
+    uvec4 u_point_count;
+    PointLight u_points[];
+};
+
+const float PI = 3.14159265;
+const float RGBM_RANGE = 8.0;
+const uint MAX_POINT_LIGHTS = 32u;
+const float SUN_PENUMBRA = 0.04;
+const vec2 POISSON[32] = vec2[](
+    vec2(-0.5241, 0.0885), vec2(-0.2601, 0.2078), vec2(0.2514, -0.8689), vec2(-0.4813, -0.5313),
+    vec2(0.9913, -0.0595), vec2(0.6729, -0.0473), vec2(0.2697, 0.7361), vec2(0.0464, 0.4825),
+    vec2(0.5165, 0.1822), vec2(-0.2101, 0.6018), vec2(-0.1108, 0.8712), vec2(0.2533, -0.3979),
+    vec2(0.0145, -0.2283), vec2(-0.4301, -0.8731), vec2(-0.1791, -0.6985), vec2(-0.6052, -0.1841),
+    vec2(-0.9599, 0.2316), vec2(0.2547, -0.0675), vec2(0.4139, 0.4761), vec2(0.6076, -0.5226),
+    vec2(0.6136, 0.6770), vec2(-0.3073, -0.1662), vec2(0.8072, 0.3874), vec2(-0.4951, 0.7233),
+    vec2(-0.7537, 0.6264), vec2(-0.8777, -0.3515), vec2(-0.5304, 0.4354), vec2(0.0552, 0.1367),
+    vec2(0.8658, -0.3989), vec2(0.5321, -0.8149), vec2(-0.8904, -0.0355), vec2(0.5022, -0.2727)
+);
 
 float shadow_factor(vec3 N, vec3 L) {
     vec3 p = v_light_pos.xyz / v_light_pos.w * 0.5 + 0.5;
     if (p.z > 1.0) return 1.0;
-    float bias = max(0.0025 * (1.0 - dot(N, L)), 0.0006);
+    float cos_t = clamp(dot(N, L), 0.0, 1.0);
+    float bias = clamp(0.0004 + 0.0006 * sqrt(1.0 - cos_t * cos_t) / max(cos_t, 0.05), 0.0004, 0.004);
+    float ref = p.z - bias;
     vec2 texel = 1.0 / vec2(textureSize(u_shadow_map, 0));
+    float a = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) * 2.0 * PI;
+    mat2 rot = mat2(cos(a), sin(a), -sin(a), cos(a));
+    float blocker = 0.0;
+    float blockers = 0.0;
+    for (int i = 0; i < 32; ++i) {
+        float d = textureLod(u_shadow_depth, p.xy + rot * POISSON[i] * texel * 24.0, 0.0).r;
+        if (d < ref) {
+            blocker += d;
+            blockers += 1.0;
+        }
+    }
+    if (blockers < 1.0) return 1.0;
+    float radius = clamp((ref - blocker / blockers) * SUN_PENUMBRA / texel.x, 1.5, 40.0);
     float lit = 0.0;
-    for (int x = -1; x <= 1; ++x)
-        for (int y = -1; y <= 1; ++y)
-            lit += texture(u_shadow_map, vec3(p.xy + vec2(x, y) * texel, p.z - bias));
-    return lit / 9.0;
+    for (int i = 0; i < 32; ++i)
+        lit += texture(u_shadow_map, vec3(p.xy + rot * POISSON[i] * texel * radius, ref));
+    return lit / 32.0;
+}
+
+vec3 to_linear(vec3 c) {
+    return pow(max(c, vec3(0.0)), vec3(2.2));
+}
+
+vec3 sh_irradiance(vec3 n) {
+    vec3 e = u_sh[0].rgb * 0.282095
+        + u_sh[1].rgb * 0.488603 * n.y + u_sh[2].rgb * 0.488603 * n.z + u_sh[3].rgb * 0.488603 * n.x
+        + u_sh[4].rgb * 1.092548 * n.x * n.y + u_sh[5].rgb * 1.092548 * n.y * n.z
+        + u_sh[6].rgb * 0.315392 * (3.0 * n.z * n.z - 1.0) + u_sh[7].rgb * 1.092548 * n.x * n.z
+        + u_sh[8].rgb * 0.546274 * (n.x * n.x - n.y * n.y);
+    return max(e, vec3(0.0));
+}
+
+vec3 brdf_direct(vec3 N, vec3 V, vec3 L, vec3 albedo, vec3 F0, float rough, float metal) {
+    float NdL = max(dot(N, L), 0.0);
+    if (NdL <= 0.0) return vec3(0.0);
+    vec3 H = normalize(V + L);
+    float NdV = max(dot(N, V), 1e-4);
+    float NdH = max(dot(N, H), 0.0);
+    float a2 = pow(rough, 4.0);
+    float dd = NdH * NdH * (a2 - 1.0) + 1.0;
+    float D = a2 / (PI * dd * dd);
+    float k = (rough + 1.0) * (rough + 1.0) / 8.0;
+    float G = NdV / (NdV * (1.0 - k) + k) * NdL / (NdL * (1.0 - k) + k);
+    vec3 F = F0 + (1.0 - F0) * pow(1.0 - max(dot(H, V), 0.0), 5.0);
+    vec3 spec = D * G * F / (4.0 * NdV * NdL + 1e-4);
+    vec3 kd = (1.0 - F) * (1.0 - metal);
+    return (kd * albedo / PI + spec) * NdL;
+}
+
+vec4 pbr_shade() {
+    vec3 albedo = to_linear(v_color * u_tint);
+    if (u_use_tex == 1) albedo *= to_linear(texture(u_tex, v_uv).rgb);
+    float ao = 1.0;
+    float rough = u_roughness;
+    float metal = u_metallic;
+    vec3 Ng = normalize(v_normal);
+    vec3 N = Ng;
+    if (u_use_pbr_maps == 1) {
+        albedo *= texture(u_albedo_map, v_uv).rgb;
+        vec3 arm = texture(u_arm_map, v_uv).rgb;
+        ao = arm.r;
+        rough *= arm.g;
+        metal *= arm.b;
+        vec3 T = v_tangent.xyz;
+        if (v_tangent.w != 0.0 && dot(T, T) > 1e-8) {
+            T = normalize(T - Ng * dot(Ng, T));
+            vec3 B = cross(Ng, T) * v_tangent.w;
+            N = normalize(mat3(T, B, Ng) * (texture(u_normal_map, v_uv).xyz * 2.0 - 1.0));
+        }
+    }
+    rough = clamp(rough, 0.045, 1.0);
+    vec3 V = normalize(u_cam_pos.xyz - v_world_pos);
+    vec3 L = normalize(-u_sun_dir.xyz);
+    float NdV = max(dot(N, V), 1e-4);
+    vec3 F0 = mix(vec3(0.04), albedo, metal);
+    float shadow = shadow_factor(Ng, L);
+
+    vec3 direct = brdf_direct(N, V, L, albedo, F0, rough, metal) * u_sun_color.rgb * shadow;
+    uint count = min(u_point_count.x, MAX_POINT_LIGHTS);
+    for (uint i = 0u; i < count; ++i) {
+        vec3 d = u_points[i].pos_radius.xyz - v_world_pos;
+        float dist2 = dot(d, d);
+        float r = u_points[i].pos_radius.w;
+        float window = clamp(1.0 - pow(dist2 / (r * r), 2.0), 0.0, 1.0);
+        vec3 radiance = u_points[i].color_intensity.rgb * u_points[i].color_intensity.w * window * window / (dist2 + 1.0);
+        direct += brdf_direct(N, V, d * inversesqrt(max(dist2, 1e-8)), albedo, F0, rough, metal) * radiance;
+    }
+
+    vec3 Fr = F0 + (max(vec3(1.0 - rough), F0) - F0) * pow(1.0 - NdV, 5.0);
+    vec3 kd = (1.0 - Fr) * (1.0 - metal);
+    vec3 irradiance = sh_irradiance(N);
+    if (u_use_lightmap == 1) {
+        vec4 lm = texture(u_lightmap, v_uv1);
+        irradiance = lm.rgb * lm.a * RGBM_RANGE * mix(0.55, 1.0, shadow);
+    }
+    vec3 indirect = kd * albedo * irradiance * ao;
+    if (u_use_env == 1) {
+        vec3 R = reflect(-V, N);
+        float lod = rough * float(textureQueryLevels(u_prefiltered) - 1);
+        vec3 prefiltered = textureLod(u_prefiltered, R, lod).rgb;
+        vec2 brdf = texture(u_brdf_lut, vec2(NdV, rough)).rg;
+        vec3 energy = 1.0 + F0 * (1.0 / max(brdf.x + brdf.y, 1e-4) - 1.0);
+        float spec_ao = clamp(pow(NdV + ao, exp2(-16.0 * rough - 1.0)) - 1.0 + ao, 0.0, 1.0);
+        indirect += prefiltered * (F0 * brdf.x + brdf.y) * energy * spec_ao;
+    }
+
+    vec3 color = direct + indirect;
+    color = mix(color, albedo * (1.0 + 2.6 * u_emissive), clamp(u_emissive, 0.0, 1.0));
+    float dist = length(u_cam_pos.xyz - v_world_pos);
+    float fog_factor = clamp(exp(-pow(dist * u_fog.w, 2.0)), 0.0, 1.0);
+    return vec4(mix(to_linear(u_fog.rgb), color, fog_factor), 1.0);
 }
 
 out vec4 frag_color;
 
 void main() {
+    if (u_shading_mode == 0) {
+        frag_color = pbr_shade();
+        return;
+    }
     vec3 base = v_color * u_tint;
     if (u_use_tex == 1) {
         base *= texture(u_tex, v_uv).rgb;

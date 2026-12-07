@@ -11,6 +11,7 @@ from OpenGL.GL import (
     GL_FRAMEBUFFER,
     GL_LEQUAL,
     GL_LINEAR,
+    GL_NEAREST,
     GL_NONE,
     GL_POLYGON_OFFSET_FILL,
     GL_TEXTURE_2D,
@@ -22,11 +23,14 @@ from OpenGL.GL import (
     GL_TEXTURE_WRAP_S,
     GL_TEXTURE_WRAP_T,
     glBindFramebuffer,
+    glBindSampler,
     glBindTextureUnit,
     glClear,
     glCreateFramebuffers,
+    glCreateSamplers,
     glCreateTextures,
     glDeleteFramebuffers,
+    glDeleteSamplers,
     glDeleteTextures,
     glDisable,
     glEnable,
@@ -34,6 +38,8 @@ from OpenGL.GL import (
     glNamedFramebufferReadBuffer,
     glNamedFramebufferTexture,
     glPolygonOffset,
+    glSamplerParameterfv,
+    glSamplerParameteri,
     glTextureParameterfv,
     glTextureParameteri,
     glTextureStorage2D,
@@ -43,10 +49,11 @@ from OpenGL.GL import (
 from operacion_tigre.engine.shader import SHADOW_DEPTH_VERT, ShaderProgram, gl_create
 
 SHADOW_UNIT = 1
+SHADOW_DEPTH_UNIT = 8
 
 
 class ShadowMap:
-    def __init__(self, size: int = 2048) -> None:
+    def __init__(self, size: int = 4096) -> None:
         self.size = size
         self.shader = ShaderProgram(SHADOW_DEPTH_VERT)
         self.depth_tex = gl_create(glCreateTextures, GL_TEXTURE_2D)
@@ -61,6 +68,17 @@ class ShadowMap:
         ):
             glTextureParameteri(self.depth_tex, pname, value)
         glTextureParameterfv(self.depth_tex, GL_TEXTURE_BORDER_COLOR, (1.0, 1.0, 1.0, 1.0))
+
+        self.depth_sampler = gl_create(glCreateSamplers)
+        for pname, value in (
+            (GL_TEXTURE_MIN_FILTER, GL_NEAREST),
+            (GL_TEXTURE_MAG_FILTER, GL_NEAREST),
+            (GL_TEXTURE_WRAP_S, GL_CLAMP_TO_BORDER),
+            (GL_TEXTURE_WRAP_T, GL_CLAMP_TO_BORDER),
+            (GL_TEXTURE_COMPARE_MODE, GL_NONE),
+        ):
+            glSamplerParameteri(self.depth_sampler, pname, value)
+        glSamplerParameterfv(self.depth_sampler, GL_TEXTURE_BORDER_COLOR, (1.0, 1.0, 1.0, 1.0))
 
         self.fbo = gl_create(glCreateFramebuffers)
         glNamedFramebufferTexture(self.fbo, GL_DEPTH_ATTACHMENT, self.depth_tex, 0)
@@ -79,8 +97,11 @@ class ShadowMap:
     def end(self) -> None:
         glDisable(GL_POLYGON_OFFSET_FILL)
         glBindTextureUnit(SHADOW_UNIT, self.depth_tex)
+        glBindTextureUnit(SHADOW_DEPTH_UNIT, self.depth_tex)
+        glBindSampler(SHADOW_DEPTH_UNIT, self.depth_sampler)
 
     def delete(self) -> None:
         self.shader.delete()
         glDeleteFramebuffers(1, [self.fbo])
         glDeleteTextures(1, [self.depth_tex])
+        glDeleteSamplers(1, [self.depth_sampler])

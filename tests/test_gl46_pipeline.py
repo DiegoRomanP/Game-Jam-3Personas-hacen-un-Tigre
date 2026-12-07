@@ -31,3 +31,16 @@ def test_frame_block_matches_std140_layout():
     assert np.allclose(data[32 + 12:32 + 15], (4.0, 5.0, 6.0))
     assert np.allclose(data[48:51], (1, 2, 3))
     assert np.allclose(data[64:68], (0.5, 0.6, 0.7, 0.012))
+    assert np.allclose(data[68:72], (1.0, 1.0, 1.0, 0.0))
+    assert not data[72:].any()
+
+
+def test_frame_block_packs_sun_color_and_sh9_as_vec4_array():
+    eye = np.eye(4, dtype=np.float32)
+    sh = np.arange(27, dtype=np.float32).reshape(9, 3)
+    data = pack_frame_block(eye, eye, eye, (0, 0, 0), (0, -1, 0), (0, 0, 0), (0, 0, 0), (0, 0, 0), 0.0, (3.0, 2.0, 1.0), sh)
+    assert data.nbytes == FrameUniforms.SIZE == 432
+    assert np.allclose(data[68:71], (3.0, 2.0, 1.0))
+    sh_block = data[72:].reshape(9, 4)
+    assert np.allclose(sh_block[:, :3], sh)
+    assert not sh_block[:, 3].any()

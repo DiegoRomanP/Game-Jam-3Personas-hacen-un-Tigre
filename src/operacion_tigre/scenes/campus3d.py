@@ -47,6 +47,8 @@ from OpenGL.GL import (
     glTextureSubImage2D,
 )
 
+from operacion_tigre.engine.ibl import EnvironmentLighting
+from operacion_tigre.engine.lights import PointLight, PointLights
 from operacion_tigre.engine.math3d import (
     light_space_matrix,
     look_at,
@@ -147,6 +149,10 @@ class Campus3DScene:
         self.shadow = ShadowMap()
         self.hdr = HdrPipeline(width, height)
         self.particles = GpuParticles()
+        probe = (assets_root or Path("assets")) / "scenes" / "classroom_probe.png"
+        self.env = EnvironmentLighting(probe) if probe.exists() else None
+        self.shading_mode = 0 if self.env else 1
+        self.point_lights = PointLights()
         self._program = self.shader
         self._shadow_pass = False
         self._particle_clock = 0.0
@@ -549,8 +555,12 @@ class Campus3DScene:
                 point_col,
                 fog_col,
                 0.012,
+                (3.2, 3.1, 2.9),
+                self.env.sh9 if self.env else None,
             )
         )
+        self.point_lights.update([PointLight(point_pos, point_col, 14.0, 8.0)])
+        self.point_lights.bind()
 
         glEnable(GL_DEPTH_TEST)
         glEnable(GL_CULL_FACE)
@@ -564,6 +574,11 @@ class Campus3DScene:
         self.hdr.begin(clear_col)
         self._program = self.shader
         self.shader.use()
+        self.shader.set_int("u_shading_mode", self.shading_mode)
+        self.shader.set_int("u_use_env", 1 if self.env else 0)
+        self.shader.set_float("u_roughness", 0.6)
+        if self.env:
+            self.env.bind()
         glBindTextureUnit(0, self.floor_tex)
         self._draw_scene(game_state)
 
@@ -687,6 +702,9 @@ class Campus3DScene:
             self.floor_tex = 0
         self.shader.delete()
         self.frame.delete()
+        self.point_lights.delete()
+        if self.env:
+            self.env.delete()
         self.shadow.delete()
         self.hdr.delete()
         self.particles.delete()
