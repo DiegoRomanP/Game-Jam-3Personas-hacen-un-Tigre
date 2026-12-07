@@ -301,7 +301,7 @@ vec4 pbr_shade() {
     vec3 irradiance = sh_irradiance(N);
     if (u_use_lightmap == 1) {
         vec4 lm = texture(u_lightmap, v_uv1);
-        irradiance = lm.rgb * lm.a * RGBM_RANGE * mix(0.55, 1.0, shadow);
+        irradiance = lm.rgb * lm.a * RGBM_RANGE;
     }
     vec3 indirect = kd * albedo * irradiance * ao;
     if (u_use_env == 1) {
