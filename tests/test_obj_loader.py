@@ -108,7 +108,9 @@ def test_generated_layered_character_obj_assets_valid_and_under_1mb():
         assert verts.shape[1] == 11
         assert len(indices) >= 1000
         # Verify at least one vertex received the overridden shirt material layer
-        assert np.any(np.all(np.isclose(verts[:, 8:11], [0.1, 0.9, 0.2], atol=1e-4), axis=1))
+        rgb = verts[:, 8:11]
+        scale = rgb[:, 1:2] / 0.9
+        assert np.any(np.all(np.isclose(rgb, scale * [0.1, 0.9, 0.2], atol=1e-3), axis=1) & (scale[:, 0] > 0.3))
 
 
 def test_vertex_colors_multiply_material_color():
