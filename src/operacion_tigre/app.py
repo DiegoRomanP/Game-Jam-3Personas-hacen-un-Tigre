@@ -373,12 +373,30 @@ class OperacionTigreApp:
             print(f"[SMOKE OK] {name}")
 
         frames = 120
-        start = time.perf_counter()
-        for _ in range(frames):
+        hdr = self.campus.hdr
+        initial_quality = hdr.quality
+        for quality in ("high", "low"):
+            hdr.set_quality(quality)
             self.campus.render(self.game_state)
-        glFinish()
-        ms = (time.perf_counter() - start) * 1000.0 / frames
-        print(f"[SMOKE OK] HUB_3D {ms:.2f} ms/frame ({1000.0 / ms:.0f} FPS)")
+            glFinish()
+            start = time.perf_counter()
+            for _ in range(frames):
+                self.campus.render(self.game_state)
+            glFinish()
+            ms = (time.perf_counter() - start) * 1000.0 / frames
+            print(f"[SMOKE OK] HUB_3D[{quality}] {ms:.2f} ms/frame ({1000.0 / ms:.0f} FPS)")
+            hdr.timings = dict.fromkeys(hdr.timings, 0.0)
+            hdr.profiled_frames = 0
+            hdr.profile = True
+            for _ in range(30):
+                self.campus.render(self.game_state)
+            hdr.profile = False
+            passes = " ".join(f"{k}={v / hdr.profiled_frames:.2f}ms" for k, v in hdr.timings.items())
+            print(f"[SMOKE] post[{quality}]: {passes}")
+        hdr.set_quality(initial_quality)
+        if self.gl_debug_errors:
+            print("[SMOKE FAIL] KHR_debug errors during HUB_3D benchmark", file=sys.stderr)
+            return 1
         return 0
 
     def run(self) -> int:
