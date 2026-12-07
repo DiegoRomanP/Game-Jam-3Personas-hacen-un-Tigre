@@ -12,10 +12,10 @@ from pathlib import Path
 
 import bmesh
 import bpy
-from mathutils import Vector
+from mathutils import Vector, noise
 
 OUT = Path(sys.argv[sys.argv.index("--") + 1]) if "--" in sys.argv else Path("assets/models")
-FACE_BUDGET = 4200
+FACE_BUDGET = 5000
 SKIN_TONE = (0.78, 0.56, 0.43)
 NECKLINE = 0.115
 
@@ -292,6 +292,46 @@ def accessories(kind: str, pose: dict, mats: dict) -> list[bpy.types.Object]:
     return []
 
 
+def vertex_materials(obj: bpy.types.Object) -> dict[int, str]:
+    names = [m.name for m in obj.data.materials]
+    owner = {}
+    for poly in obj.data.polygons:
+        for vi in poly.vertices:
+            owner.setdefault(vi, names[poly.material_index])
+    return owner
+
+
+def surface_detail(obj: bpy.types.Object) -> None:
+    owner = vertex_materials(obj)
+    bm = bmesh.new()
+    bm.from_mesh(obj.data)
+    bm.normal_update()
+    bm.verts.ensure_lookup_table()
+    for v in bm.verts:
+        kind, c = owner.get(v.index), v.co
+        if kind in ("shirt", "pants"):
+            fold = noise.noise(Vector((c.x * 9.0, c.y * 9.0, c.z * 34.0)))
+            v.co += v.normal * 0.0045 * fold
+        elif kind == "hair":
+            v.co += v.normal * 0.004 * noise.noise(Vector((c.x * 70.0, c.y * 70.0, c.z * 8.0)))
+    bm.to_mesh(obj.data)
+    bm.free()
+
+
+def tint(kind: str, co: Vector, ao: float) -> tuple[float, float, float]:
+    shade = 0.32 + 0.68 * ao
+    if kind == "skin":
+        blush = max(0.0, 0.85 - ao) * 0.35 + 0.04 * noise.noise(co * 40.0)
+        return shade * (1.0 + blush * 0.2), shade * (1.0 - blush * 0.35), shade * (1.0 - blush * 0.4)
+    if kind in ("shirt", "pants", "backpack"):
+        weave = 0.93 + 0.07 * noise.noise(co * 220.0) + 0.04 * noise.noise(co * 18.0)
+        return (shade * weave,) * 3
+    if kind == "hair":
+        strand = 0.85 + 0.15 * noise.noise(Vector((co.x * 90.0, co.y * 90.0, co.z * 10.0)))
+        return (shade * strand,) * 3
+    return (shade,) * 3
+
+
 def bake_ao(obj: bpy.types.Object) -> None:
     scene = bpy.context.scene
     scene.render.engine = "CYCLES"
@@ -304,10 +344,9 @@ def bake_ao(obj: bpy.types.Object) -> None:
     obj.select_set(True)
     bpy.context.view_layer.objects.active = obj
     bpy.ops.object.bake(type="AO", target="VERTEX_COLORS")
-    for d in attr.data:
-        ao = d.color[0]
-        v = 0.32 + 0.68 * ao
-        d.color = (v, v, v, 1.0)
+    owner = vertex_materials(obj)
+    for i, d in enumerate(attr.data):
+        d.color = (*tint(owner.get(i, ""), obj.data.vertices[i].co, d.color[0]), 1.0)
 
 
 def build(name: str, spec: dict) -> None:
@@ -325,6 +364,7 @@ def build(name: str, spec: dict) -> None:
     bpy.context.view_layer.objects.active = parts[0]
     bpy.ops.object.join()
     obj = bpy.context.active_object
+    surface_detail(obj)
     faces = len(obj.data.polygons)
     if faces > FACE_BUDGET:
         dec = obj.modifiers.new("dec", "DECIMATE")
