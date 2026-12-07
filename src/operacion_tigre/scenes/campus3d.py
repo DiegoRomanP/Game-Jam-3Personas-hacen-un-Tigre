@@ -397,14 +397,13 @@ class Campus3DScene:
 
         # Central Wavefront .obj Golden UNI Tiger statue on display pedestal
         tigers_n = game_state.tigers_collected
-        tiger_spin = self.time_sec * (1.8 if game_state.status == GameStatus.VICTORY else 0.75)
-        tiger_bob = 0.05 * math.sin(self.time_sec * 2.5)
-        tiger_model = (
-            translate(0.0, 0.88 + tiger_bob, -4.2)
-            @ rotate_y(tiger_spin)
-            @ scale(1.05, 1.05, 1.05)
-        )
-        self._draw_mesh(self.tiger_mesh, tiger_model, emissive=0.18 + 0.22 * tigers_n)
+        tiger_spin = self.time_sec * (1.2 if game_state.status == GameStatus.VICTORY else 0.35)
+        tiger_model = translate(0.0, 0.88, -4.2) @ rotate_y(tiger_spin) @ scale(1.2, 1.2, 1.2)
+        self._program.set_float("u_metallic", 1.0)
+        self._program.set_float("u_roughness", 0.42)
+        self._draw_mesh(self.tiger_mesh, tiger_model, emissive=0.05 * tigers_n)
+        self._program.set_float("u_metallic", 0.0)
+        self._program.set_float("u_roughness", 0.6)
 
         # 12 ANIMATED UNI CLASSMATE NPCs — react dynamically to the 3 Tigers rumor!
         for st_npc in self.students:
